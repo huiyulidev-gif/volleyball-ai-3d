@@ -1,0 +1,113 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://view/match_viewer.gd" id="1_viewer"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_court"]
+albedo_color = Color(0.84, 0.62, 0.38, 1)
+roughness = 0.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_court"]
+material = SubResource("StandardMaterial3D_court")
+size = Vector3(18, 0.1, 9)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_net"]
+albedo_color = Color(0.92, 0.92, 0.95, 0.85)
+transparency = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_net"]
+material = SubResource("StandardMaterial3D_net")
+size = Vector3(0.05, 1.0, 9.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ball"]
+albedo_color = Color(0.98, 0.85, 0.18, 1)
+roughness = 0.45
+
+[sub_resource type="SphereMesh" id="SphereMesh_ball"]
+material = SubResource("StandardMaterial3D_ball")
+radius = 0.105
+height = 0.21
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_landing"]
+albedo_color = Color(0.15, 0.95, 0.45, 0.75)
+emission_enabled = true
+emission = Color(0.15, 0.95, 0.45, 1)
+emission_energy_multiplier = 1.4
+transparency = 1
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_landing"]
+material = SubResource("StandardMaterial3D_landing")
+top_radius = 0.35
+bottom_radius = 0.35
+height = 0.02
+
+[sub_resource type="Environment" id="Environment_match"]
+background_mode = 1
+background_color = Color(0.12, 0.15, 0.2, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.8, 0.88, 1)
+ambient_light_energy = 0.6
+
+[node name="MatchViewer" type="Node3D"]
+script = ExtResource("1_viewer")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_match")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 12, 0)
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.848048, 0.529919, 0, -0.529919, 0.848048, 0, 9.5, 14.5)
+
+[node name="CourtFloor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0)
+mesh = SubResource("BoxMesh_court")
+
+[node name="Net" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.93, 0)
+mesh = SubResource("BoxMesh_net")
+
+[node name="Ball" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
+mesh = SubResource("SphereMesh_ball")
+
+[node name="LandingMarker" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+visible = false
+mesh = SubResource("CylinderMesh_landing")
+
+[node name="Players" type="Node3D" parent="."]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="TopBar" type="CenterContainer" parent="HUD"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 12.0
+offset_bottom = 86.0
+grow_horizontal = 2
+
+[node name="Panel" type="PanelContainer" parent="HUD/TopBar"]
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="HUD/TopBar/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="HUD/TopBar/Panel/Margin"]
+layout_mode = 2
+alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="HUD/TopBar/Panel/Margin/VBox"]
+layout_mode = 2
+text = "TEAM A (BLUE)  0  :  0  TEAM B (RED)"
+horizontal_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="HUD/TopBar/Panel/Margin/VBox"]
+layout_mode = 2
+text = "Initializing..."
+horizontal_alignment = 1

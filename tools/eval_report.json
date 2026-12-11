@@ -1,0 +1,18 @@
+{
+	"avg_compute_sec_per_set": 0.55151377,
+	"avg_touches_per_point": 8.86748329621381,
+	"deadball_resets": 0,
+	"errors": 0,
+	"serve_attempts": 1796,
+	"serve_success_rate": 1.0,
+	"serve_successes": 1796,
+	"team_a_win_rate": 0.47,
+	"team_a_wins": 47,
+	"team_b_win_rate": 0.53,
+	"team_b_wins": 53,
+	"total_compute_sec": 55.151377,
+	"total_points": 1796,
+	"total_rallies": 1796,
+	"total_sets": 100,
+	"total_touches": 15926
+}

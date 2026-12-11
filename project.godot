@@ -11,9 +11,10 @@ config_version=5
 [application]
 
 config/name="Volleyball AI 3D"
-run/main_scene="res://view/court_prototype.tscn"
+run/main_scene="res://view/MatchViewer.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
 [physics]
 
-common/physics_ticks_per_second=60
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=8

@@ -11,5 +11,6 @@ A 3D volleyball simulation and reinforcement learning (RL) environment built wit
 - `tools/`: Headless evaluation runners and automation scripts.
 
 ## Core Simulation Specs
-- Physics tick rate: 60 Hz (`physics/common/physics_ticks_per_second=60`)
+- Physics tick rate: 120 Hz (`physics/common/physics_ticks_per_second=120`, `max_physics_steps_per_frame=8`)
+- AI decision rate: 30 Hz (1 decision every 4 physics ticks)
 - Deterministic / headless-capable simulation in `core/` decoupled from `view/` rendering.
