@@ -1,0 +1,28 @@
+{
+	"avg_compute_sec_per_set": 0.70444853,
+	"avg_touches_per_point": 7.78215353938185,
+	"deadball_resets": 0,
+	"errors": 0,
+	"mode": "RL vs RL",
+	"promoted_skills": [
+		"receive",
+		"spike",
+		"serve",
+		"toss"
+	],
+	"serve_attempts": 2006,
+	"serve_success_rate": 1.0,
+	"serve_successes": 2006,
+	"spike_kills": 1750,
+	"spike_kills_per_100_points": 87.2382851445663,
+	"team_a_win_rate": 0.52,
+	"team_a_wins": 52,
+	"team_b_win_rate": 0.48,
+	"team_b_wins": 48,
+	"three_hit_attacks": 4458,
+	"total_compute_sec": 70.444853,
+	"total_points": 2006,
+	"total_rallies": 2006,
+	"total_sets": 100,
+	"total_touches": 15611
+}

@@ -1,13 +1,24 @@
 extends Node3D
 class_name MatchViewer
 ## Mirrors simulation snapshots from res://core/MatchSimulation.tscn into 3D visuals and HUD.
-## Loads promoted RL policies from rl/models/promoted_manifest.json for Team 0 vs Rule Team 1.
+## Supports RL vs Rule and RL vs RL modes (toggle with M) and 3 broadcast cameras (keys 1/2/3).
 
 const MATCH_SIM_PATH := "res://core/MatchSimulation.tscn"
-const HUMANOID_SCENE := preload("res://view/humanoid_prototype.tscn")
+const ROBOT_PLAYER_SCENE := preload("res://view/RobotPlayer.tscn")
 const MANIFEST_PATH := "res://rl/models/promoted_manifest.json"
 const BASELINE_POLICY_PATH := "res://core/baseline_team_policy.gd"
 const RL_POLICY_PATH := "res://core/policies/rl_skill_policy.gd"
+
+enum MatchMode {
+	RL_VS_RULE = 0,
+	RL_VS_RL = 1,
+}
+
+enum CameraMode {
+	SIDELINE = 0,
+	ENDLINE = 1,
+	TOP_VIEW = 2,
+}
 
 enum AnimState {
 	IDLE = 0,
@@ -27,39 +38,84 @@ const SKILL_LABELS := {
 	AnimState.SERVE: "SERVE",
 }
 
-@export var use_promoted_rl: bool = true
+const CAMERA_NAMES := {
+	CameraMode.SIDELINE: "Sideline",
+	CameraMode.ENDLINE: "Endline",
+	CameraMode.TOP_VIEW: "TopView",
+}
 
+@export var match_mode: MatchMode = MatchMode.RL_VS_RL
+
+@onready var _camera: Camera3D = $Camera3D
 @onready var _players_root: Node3D = $Players
 @onready var _ball_mesh: MeshInstance3D = $Ball
+@onready var _ball_shadow: MeshInstance3D = $BallShadow
 @onready var _landing_marker: MeshInstance3D = $LandingMarker
+@onready var _net_mesh: MeshInstance3D = $NetGroup/NetMesh
 @onready var _score_label: Label = $HUD/TopBar/Panel/Margin/VBox/ScoreLabel
 @onready var _status_label: Label = $HUD/TopBar/Panel/Margin/VBox/StatusLabel
 
 var _sim: Node = null
-var _player_nodes: Dictionary = {} # key: "team_slot" -> CharacterBody3D
-var _team_materials: Array[StandardMaterial3D] = []
+var _player_nodes: Dictionary = {} # key: "team_slot" -> RobotPlayer
 var _team_a_policy_name: String = "Rule"
 var _team_b_policy_name: String = "Rule"
 var _promoted_skills: Array[String] = []
 var _rally_base_touches: int = 0
-var _last_phase: String = ""
+var _camera_mode: CameraMode = CameraMode.SIDELINE
+var _cam_focus: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
-	_init_materials()
+	_init_net_material()
 	_init_sim()
 
 
-func _init_materials() -> void:
-	var mat_blue := StandardMaterial3D.new()
-	mat_blue.albedo_color = Color(0.18, 0.48, 0.95)
-	mat_blue.roughness = 0.6
+func _init_net_material() -> void:
+	if _net_mesh == null:
+		return
+	var tex_size := 32
+	var img := Image.create(tex_size, tex_size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.08))
+	for i in range(tex_size):
+		img.set_pixel(i, 0, Color(0.92, 0.94, 0.96, 0.72))
+		img.set_pixel(i, 1, Color(0.92, 0.94, 0.96, 0.45))
+		img.set_pixel(0, i, Color(0.92, 0.94, 0.96, 0.72))
+		img.set_pixel(1, i, Color(0.92, 0.94, 0.96, 0.45))
+	var tex := ImageTexture.create_from_image(img)
 
-	var mat_red := StandardMaterial3D.new()
-	mat_red.albedo_color = Color(0.92, 0.24, 0.22)
-	mat_red.roughness = 0.6
+	var net_mat := StandardMaterial3D.new()
+	net_mat.albedo_texture = tex
+	net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	net_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	net_mat.uv1_scale = Vector3(1.0, 12.0, 92.0)
+	net_mat.uv1_triplanar = true
+	net_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_net_mesh.material_override = net_mat
 
-	_team_materials = [mat_blue, mat_red]
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_event := event as InputEventKey
+	if not key_event.pressed or key_event.echo:
+		return
+
+	match key_event.keycode:
+		KEY_1:
+			_camera_mode = CameraMode.SIDELINE
+		KEY_2:
+			_camera_mode = CameraMode.ENDLINE
+		KEY_3:
+			_camera_mode = CameraMode.TOP_VIEW
+		KEY_M:
+			var next_mode := MatchMode.RL_VS_RULE if match_mode == MatchMode.RL_VS_RL else MatchMode.RL_VS_RL
+			set_match_mode(next_mode)
+
+
+func set_match_mode(mode: int) -> void:
+	match_mode = clampi(mode, MatchMode.RL_VS_RULE, MatchMode.RL_VS_RL) as MatchMode
+	_rally_base_touches = 0
+	_configure_policies()
 
 
 func _init_sim() -> void:
@@ -82,7 +138,7 @@ func _configure_policies() -> void:
 	if _sim == null or not _sim.has_method("set_team_policy"):
 		return
 
-	if not use_promoted_rl or not FileAccess.file_exists(MANIFEST_PATH):
+	if not FileAccess.file_exists(MANIFEST_PATH):
 		return
 	if not ResourceLoader.exists(BASELINE_POLICY_PATH) or not ResourceLoader.exists(RL_POLICY_PATH):
 		return
@@ -98,10 +154,22 @@ func _configure_policies() -> void:
 	if baseline_script == null or rl_script == null:
 		return
 
-	var rl_team: Variant = baseline_script.new()
-	var rule_team: Variant = baseline_script.new()
+	var team_a: Variant = _build_rl_team(baseline_script, rl_script, manifest)
+	var team_b: Variant = _build_rl_team(baseline_script, rl_script, manifest) if match_mode == MatchMode.RL_VS_RL else baseline_script.new()
+
+	if not _promoted_skills.is_empty():
+		_team_a_policy_name = "RL"
+		_team_b_policy_name = "RL" if match_mode == MatchMode.RL_VS_RL else "Rule"
+		_sim.call("set_team_policy", 0, team_a)
+		_sim.call("set_team_policy", 1, team_b)
+		if _sim.has_method("reset_match"):
+			_sim.call("reset_match")
+
+
+func _build_rl_team(baseline_script: GDScript, rl_script: GDScript, manifest: Dictionary) -> Variant:
+	var team: Variant = baseline_script.new()
 	var models: Dictionary = manifest.get("models", {})
-	_promoted_skills.clear()
+	var loaded_skills: Array[String] = []
 
 	for skill_var in manifest.get("promoted_skills", []):
 		var skill := str(skill_var)
@@ -113,19 +181,15 @@ func _configure_policies() -> void:
 			continue
 		var actor: Variant = rl_script.new()
 		if actor.call("load_model", model_path) == OK:
-			rl_team.call("set_skill_policy", skill, actor)
-			_promoted_skills.append(skill)
+			team.call("set_skill_policy", skill, actor)
+			loaded_skills.append(skill)
 
-	if not _promoted_skills.is_empty():
-		_team_a_policy_name = "RL"
-		_team_b_policy_name = "Rule"
-		_sim.call("set_team_policy", 0, rl_team)
-		_sim.call("set_team_policy", 1, rule_team)
-		if _sim.has_method("reset_match"):
-			_sim.call("reset_match")
+	if _promoted_skills.is_empty():
+		_promoted_skills = loaded_skills
+	return team
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _sim == null or not _sim.has_method("get_snapshot"):
 		return
 
@@ -136,6 +200,7 @@ func _process(_delta: float) -> void:
 
 	_update_ball(snap)
 	_update_landing_marker(snap)
+	_update_camera(snap, delta)
 	_update_hud(snap)
 	_update_players(snap)
 
@@ -143,7 +208,12 @@ func _process(_delta: float) -> void:
 func _update_ball(snap: Dictionary) -> void:
 	var ball_pos: Variant = snap.get("ball_pos", Vector3.ZERO)
 	if ball_pos is Vector3:
-		_ball_mesh.global_position = ball_pos
+		var bp: Vector3 = ball_pos
+		_ball_mesh.global_position = bp
+		if _ball_shadow != null:
+			_ball_shadow.global_position = Vector3(bp.x, 0.008, bp.z)
+			var s := clampf(1.15 - bp.y * 0.1, 0.45, 1.15)
+			_ball_shadow.scale = Vector3(s, 1.0, s)
 
 
 func _update_landing_marker(snap: Dictionary) -> void:
@@ -152,11 +222,41 @@ func _update_landing_marker(snap: Dictionary) -> void:
 	if landing_time > 0.0 and hint_var is Vector3:
 		var hint: Vector3 = hint_var
 		_landing_marker.visible = true
-		_landing_marker.global_position = Vector3(hint.x, 0.02, hint.z)
+		_landing_marker.global_position = Vector3(hint.x, 0.015, hint.z)
 		var pulse := 1.0 + 0.12 * sin(float(snap.get("tick", 0)) * 0.25)
 		_landing_marker.scale = Vector3(pulse, 1.0, pulse)
 	else:
 		_landing_marker.visible = false
+
+
+func _update_camera(snap: Dictionary, delta: float) -> void:
+	if _camera == null:
+		return
+
+	var ball_pos: Vector3 = snap.get("ball_pos", Vector3.ZERO)
+	var smooth := clampf(delta * 5.0, 0.0, 1.0)
+	_cam_focus = _cam_focus.lerp(ball_pos, smooth)
+
+	var target_pos := Vector3.ZERO
+	var look_target := Vector3.ZERO
+	var up_vec := Vector3.UP
+
+	match _camera_mode:
+		CameraMode.SIDELINE:
+			# ~28% closer & slightly lower angle so articulated robot limbs are clearly visible
+			var zoom_offset := clampf(_cam_focus.y * 0.28, 0.0, 1.3)
+			target_pos = Vector3(_cam_focus.x * 0.48, 5.4 + zoom_offset, 9.6 - zoom_offset * 0.65)
+			look_target = Vector3(_cam_focus.x * 0.72, clampf(_cam_focus.y * 0.42, 0.9, 2.3), _cam_focus.z * 0.28)
+		CameraMode.ENDLINE:
+			target_pos = Vector3(-13.5, 5.5 + clampf(_cam_focus.y * 0.25, 0.0, 1.3), _cam_focus.z * 0.35)
+			look_target = Vector3(1.5, 1.3 + clampf(_cam_focus.y * 0.25, 0.0, 1.3), _cam_focus.z * 0.45)
+		CameraMode.TOP_VIEW:
+			target_pos = Vector3(0.0, 18.5, 0.0)
+			look_target = Vector3(0.0, 0.0, 0.0)
+			up_vec = Vector3(0.0, 0.0, -1.0)
+
+	_camera.global_position = _camera.global_position.lerp(target_pos, clampf(delta * 6.0, 0.0, 1.0))
+	_camera.look_at(look_target, up_vec)
 
 
 func _update_hud(snap: Dictionary) -> void:
@@ -179,18 +279,17 @@ func _update_hud(snap: Dictionary) -> void:
 		if stats_var is Dictionary:
 			total_touches = int((stats_var as Dictionary).get("total_touches", 0))
 
-	if phase == "SERVE_PREP" or phase == "POINT_SCORED" or (phase != _last_phase and phase == "SERVE_IN_FLIGHT"):
-		if phase == "SERVE_PREP" or phase == "POINT_SCORED":
-			_rally_base_touches = total_touches
-	_last_phase = phase
+	if phase == "SERVE_PREP" or phase == "POINT_SCORED":
+		_rally_base_touches = total_touches
 
 	var rally_touches := 0
 	if phase == "SERVE_IN_FLIGHT" or phase == "RALLY":
 		rally_touches = maxi(0, total_touches - _rally_base_touches)
 
-	var skills_str := ",".join(_promoted_skills) if not _promoted_skills.is_empty() else "none"
-	_status_label.text = "Phase: %s  |  Rally Touches: %d  |  Serve: Team %s #%d  |  RL[%s]  |  Tick: %d" % [
-		phase, rally_touches, team_name, server_slot, skills_str, tick
+	var cam_name: String = CAMERA_NAMES.get(_camera_mode, "Sideline")
+	var mode_name := "%s vs %s" % [_team_a_policy_name, _team_b_policy_name]
+	_status_label.text = "Phase: %s  |  Rally Touches: %d  |  Serve: Team %s #%d  |  Cam[1/2/3]: %s  |  Mode[M]: %s  |  Tick: %d" % [
+		phase, rally_touches, team_name, server_slot, cam_name, mode_name, tick
 	]
 
 
@@ -217,131 +316,24 @@ func _update_players(snap: Dictionary) -> void:
 
 		var anim_state := int(p.get("anim_state", AnimState.IDLE))
 		var anim_phase := float(p.get("anim_phase", 0.0))
-		_apply_procedural_pose(node, anim_state, anim_phase)
-		_update_player_skill_label(node, anim_state)
+		node.call("update_pose", anim_state, anim_phase)
+		if SKILL_LABELS.has(anim_state):
+			node.call("set_skill_text", SKILL_LABELS[anim_state], true)
+		else:
+			node.call("set_skill_text", "", false)
 
 	for key in _player_nodes.keys():
 		if not seen_keys.has(key):
 			(_player_nodes[key] as Node3D).visible = false
 
 
-func _get_or_create_player(key: String, team: int) -> CharacterBody3D:
+func _get_or_create_player(key: String, team: int) -> Node3D:
 	if _player_nodes.has(key):
-		return _player_nodes[key] as CharacterBody3D
+		return _player_nodes[key] as Node3D
 
-	var instance := HUMANOID_SCENE.instantiate() as CharacterBody3D
+	var instance := ROBOT_PLAYER_SCENE.instantiate() as Node3D
 	instance.name = "Player_%s" % key
+	instance.call("set_team", team)
 	_players_root.add_child(instance)
-	_apply_team_material(instance, _team_materials[team])
-
-	var skill_label := Label3D.new()
-	skill_label.name = "SkillLabel"
-	skill_label.position = Vector3(0.0, 2.4, 0.0)
-	skill_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	skill_label.font_size = 96
-	skill_label.outline_size = 18
-	skill_label.modulate = Color(1.0, 0.96, 0.45) if team == 0 else Color(1.0, 0.85, 0.85)
-	skill_label.visible = false
-	instance.add_child(skill_label)
-
 	_player_nodes[key] = instance
 	return instance
-
-
-func _update_player_skill_label(player_node: Node, anim_state: int) -> void:
-	var label := player_node.get_node_or_null("SkillLabel") as Label3D
-	if label == null:
-		return
-	if SKILL_LABELS.has(anim_state):
-		label.text = SKILL_LABELS[anim_state]
-		label.visible = true
-	else:
-		label.visible = false
-
-
-func _apply_team_material(player_node: Node, mat: StandardMaterial3D) -> void:
-	var visual_root := player_node.get_node_or_null("VisualRoot")
-	if visual_root == null:
-		return
-	for child in visual_root.get_children():
-		if child is MeshInstance3D:
-			(child as MeshInstance3D).material_override = mat
-
-
-func _apply_procedural_pose(player_node: Node, anim_state: int, anim_phase: float) -> void:
-	var visual_root := player_node.get_node_or_null("VisualRoot") as Node3D
-	if visual_root == null:
-		return
-
-	var torso := visual_root.get_node_or_null("Torso") as Node3D
-	var head := visual_root.get_node_or_null("Head") as Node3D
-	var left_arm := visual_root.get_node_or_null("LeftArm") as Node3D
-	var right_arm := visual_root.get_node_or_null("RightArm") as Node3D
-	if torso == null or head == null or left_arm == null or right_arm == null:
-		return
-
-	# Reset to neutral baseline before applying state-specific pose
-	visual_root.position = Vector3.ZERO
-	visual_root.rotation = Vector3.ZERO
-	torso.position = Vector3(0.0, 0.85, 0.0)
-	torso.rotation = Vector3.ZERO
-	head.position = Vector3(0.0, 1.6, 0.0)
-	left_arm.position = Vector3(-0.32, 1.05, 0.0)
-	left_arm.rotation = Vector3(0.0, 0.0, 0.26)
-	right_arm.position = Vector3(0.32, 1.05, 0.0)
-	right_arm.rotation = Vector3(0.0, 0.0, -0.26)
-
-	var p := clampf(anim_phase, 0.0, 1.0)
-
-	match anim_state:
-		AnimState.IDLE:
-			var breathe := sin(p * TAU) * 0.025
-			visual_root.position.y = breathe
-		AnimState.RUN:
-			var swing := sin(p * TAU)
-			visual_root.position.y = absf(swing) * 0.08
-			torso.rotation.x = 0.14
-			left_arm.rotation = Vector3(swing * 0.85, 0.0, 0.22)
-			right_arm.rotation = Vector3(-swing * 0.85, 0.0, -0.22)
-		AnimState.JUMP:
-			visual_root.position.y = 0.12
-			left_arm.position = Vector3(-0.28, 1.48, -0.08)
-			left_arm.rotation = Vector3(-2.6, 0.0, 0.15)
-			right_arm.position = Vector3(0.28, 1.48, -0.08)
-			right_arm.rotation = Vector3(-2.6, 0.0, -0.15)
-		AnimState.RECEIVE:
-			visual_root.position.y = -0.22
-			torso.rotation.x = 0.35
-			head.position = Vector3(0.0, 1.52, -0.18)
-			left_arm.position = Vector3(-0.14, 0.92, -0.34)
-			left_arm.rotation = Vector3(-1.15, -0.25, 0.32)
-			right_arm.position = Vector3(0.14, 0.92, -0.34)
-			right_arm.rotation = Vector3(-1.15, 0.25, -0.32)
-		AnimState.TOSS:
-			var push := sin(p * PI) * 0.1
-			visual_root.position.y = -0.08 + push
-			left_arm.position = Vector3(-0.18, 1.58 + push, -0.18)
-			left_arm.rotation = Vector3(-2.3, -0.2, 0.1)
-			right_arm.position = Vector3(0.18, 1.58 + push, -0.18)
-			right_arm.rotation = Vector3(-2.3, 0.2, -0.1)
-		AnimState.SPIKE:
-			var strike := lerpf(-2.9, -0.6, p)
-			torso.rotation.x = lerpf(-0.22, 0.3, p)
-			left_arm.position = Vector3(-0.26, 1.2, -0.18)
-			left_arm.rotation = Vector3(-1.2, 0.0, 0.3)
-			right_arm.position = Vector3(0.3, 1.42, -0.12)
-			right_arm.rotation = Vector3(strike, 0.0, -0.2)
-		AnimState.SERVE:
-			var serve_swing := lerpf(-2.6, -0.7, p)
-			torso.rotation.x = lerpf(-0.15, 0.22, p)
-			left_arm.position = Vector3(-0.24, 1.35, -0.25)
-			left_arm.rotation = Vector3(-1.8, 0.0, 0.15)
-			right_arm.position = Vector3(0.32, 1.32, -0.1)
-			right_arm.rotation = Vector3(serve_swing, 0.0, -0.25)
-		AnimState.DIVE:
-			visual_root.position = Vector3(0.0, 0.28, -0.2)
-			visual_root.rotation.x = 1.25
-			left_arm.position = Vector3(-0.2, 1.45, -0.25)
-			left_arm.rotation = Vector3(-2.6, 0.0, 0.1)
-			right_arm.position = Vector3(0.2, 1.45, -0.25)
-			right_arm.rotation = Vector3(-2.6, 0.0, -0.1)
