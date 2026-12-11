@@ -233,3 +233,105 @@ func _apply_dive_pose() -> void:
 	_xbot.rotation = Vector3(deg_to_rad(72.0), 0.0, 0.0)
 	_rot_bone("mixamorig_LeftArm", Vector3(-140.0, 0.0, -15.0))
 	_rot_bone("mixamorig_RightArm", Vector3(-140.0, 0.0, 15.0))
+
+
+func apply_mjx_pose(root_pos: Vector3, root_quat: Quaternion, kp: Dictionary) -> void:
+	if _skeleton == null or _anim_player == null:
+		return
+
+	if _anim_player.is_playing():
+		_anim_player.stop()
+	_current_anim = ""
+	_skeleton.reset_bone_poses()
+
+	# Orient player root using shoulders/spine if available, else root_quat
+	var has_shoulders := kp.has("l_shoulder") and kp.has("r_shoulder")
+	var has_spine := kp.has("pelvis") and kp.has("torso")
+	if has_shoulders and has_spine:
+		var ls: Vector3 = kp["l_shoulder"]
+		var rs: Vector3 = kp["r_shoulder"]
+		var pelvis: Vector3 = kp["pelvis"]
+		var torso: Vector3 = kp["torso"]
+		var up_v := (torso - pelvis).normalized()
+		var left_v := (ls - rs).normalized()
+		if up_v.length_squared() > 0.01 and left_v.length_squared() > 0.01:
+			var fwd_v := left_v.cross(up_v).normalized()
+			if fwd_v.length_squared() > 0.01:
+				var yaw := atan2(fwd_v.x, fwd_v.z)
+				global_rotation = Vector3(0.0, yaw, 0.0)
+	else:
+		global_transform.basis = Basis(root_quat)
+
+	# Position root so mixamorig_Hips aligns with MuJoCo pelvis
+	if kp.has("pelvis"):
+		var pelvis: Vector3 = kp["pelvis"]
+		var hips_offset_y := 0.96
+		if _bones.has("mixamorig_Hips"):
+			var hips_world := _skeleton.to_global(_skeleton.get_bone_global_rest(_bones["mixamorig_Hips"]).origin)
+			hips_offset_y = hips_world.y - global_position.y
+		global_position = Vector3(pelvis.x, pelvis.y - hips_offset_y, pelvis.z)
+	else:
+		global_position = Vector3(root_pos.x, maxf(0.0, root_pos.y - 0.96), root_pos.z)
+
+	_xbot.position = Vector3(0.0, 0.0032, 0.0)
+	_xbot.rotation = Vector3.ZERO
+
+	# Align spine and limbs to MuJoCo key_points in world space
+	if kp.has("pelvis") and kp.has("torso"):
+		_aim_bone_world("mixamorig_Spine", "mixamorig_Spine1", kp["pelvis"], kp["torso"])
+	if kp.has("torso") and kp.has("head"):
+		_aim_bone_world("mixamorig_Neck", "mixamorig_Head", kp["torso"], kp["head"])
+	if kp.has("l_shoulder") and kp.has("l_elbow"):
+		_aim_bone_world("mixamorig_LeftArm", "mixamorig_LeftForeArm", kp["l_shoulder"], kp["l_elbow"])
+	if kp.has("l_elbow") and kp.has("l_hand"):
+		_aim_bone_world("mixamorig_LeftForeArm", "mixamorig_LeftHand", kp["l_elbow"], kp["l_hand"])
+	if kp.has("r_shoulder") and kp.has("r_elbow"):
+		_aim_bone_world("mixamorig_RightArm", "mixamorig_RightForeArm", kp["r_shoulder"], kp["r_elbow"])
+	if kp.has("r_elbow") and kp.has("r_hand"):
+		_aim_bone_world("mixamorig_RightForeArm", "mixamorig_RightHand", kp["r_elbow"], kp["r_hand"])
+	if kp.has("l_hip") and kp.has("l_knee"):
+		_aim_bone_world("mixamorig_LeftUpLeg", "mixamorig_LeftLeg", kp["l_hip"], kp["l_knee"])
+	if kp.has("l_knee") and kp.has("l_foot"):
+		_aim_bone_world("mixamorig_LeftLeg", "mixamorig_LeftFoot", kp["l_knee"], kp["l_foot"])
+	if kp.has("r_hip") and kp.has("r_knee"):
+		_aim_bone_world("mixamorig_RightUpLeg", "mixamorig_RightLeg", kp["r_hip"], kp["r_knee"])
+	if kp.has("r_knee") and kp.has("r_foot"):
+		_aim_bone_world("mixamorig_RightLeg", "mixamorig_RightFoot", kp["r_knee"], kp["r_foot"])
+
+
+func _aim_bone_world(bone_name: String, child_name: String, p_from: Vector3, p_to: Vector3) -> void:
+	var dir_world := p_to - p_from
+	if dir_world.length_squared() < 1e-6:
+		return
+	dir_world = dir_world.normalized()
+
+	var idx := _skeleton.find_bone(bone_name)
+	var child_idx := _skeleton.find_bone(child_name)
+	if idx < 0 or child_idx < 0:
+		return
+
+	var dir_skel := (_skeleton.global_transform.basis.inverse() * dir_world).normalized()
+	var parent_idx := _skeleton.get_bone_parent(idx)
+	var parent_global := _skeleton.get_bone_global_pose(parent_idx) if parent_idx >= 0 else Transform3D.IDENTITY
+	var rest_local := _skeleton.get_bone_rest(idx)
+	var curr_global_basis := parent_global.basis * rest_local.basis
+
+	var local_axis := _skeleton.get_bone_rest(child_idx).origin
+	if local_axis.length_squared() < 1e-6:
+		return
+	local_axis = local_axis.normalized()
+
+	var curr_dir_skel := (curr_global_basis * local_axis).normalized()
+	var dot := curr_dir_skel.dot(dir_skel)
+	var delta_q := Quaternion.IDENTITY
+	if dot < -0.999:
+		var ortho := curr_dir_skel.cross(Vector3.UP)
+		if ortho.length_squared() < 1e-4:
+			ortho = curr_dir_skel.cross(Vector3.RIGHT)
+		delta_q = Quaternion(ortho.normalized(), PI)
+	elif dot < 0.9999:
+		delta_q = Quaternion(curr_dir_skel, dir_skel)
+	var new_global_basis := Basis(delta_q) * curr_global_basis
+	var new_local_basis := parent_global.basis.inverse() * new_global_basis
+	_skeleton.set_bone_pose_rotation(idx, new_local_basis.get_rotation_quaternion())
+
