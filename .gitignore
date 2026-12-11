@@ -1,0 +1,22 @@
+# Godot 4
+.godot/
+*.translation
+
+# Mixamo assets (proprietary / non-redistributable)
+assets/mixamo/
+
+# Python / RL
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+rl/runs/
+rl/logs/
+rl/checkpoints/
+*.zip
+*.pt
+*.onnx
+
+# OS
+.DS_Store
+Thumbs.db
