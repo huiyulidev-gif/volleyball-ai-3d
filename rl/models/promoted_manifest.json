@@ -1,33 +1,45 @@
 {
+	"all_matchups_stable": true,
 	"drill_candidate_threshold": 0.85,
+	"four_skill_promotion_passed": true,
 	"individual_passes": [
+		"receive",
 		"spike"
 	],
 	"integrated_candidates": [
+		"receive",
 		"serve",
 		"toss",
 		"spike"
 	],
 	"integrated_passed": true,
+	"integrated_win_rate_threshold": 0.7,
 	"models": {
+		"receive": {
+			"path": "rl/models/receive.json",
+			"sha256": "d86f2bc0860dab9d3910bd5c6ed5bf7c76f4662bff264523380fcd4a5651d278"
+		},
 		"serve": {
 			"path": "rl/models/serve.json",
-			"sha256": "bcb25544e3bb6c026fa0405720664f0d6150d8882a0f0445ac1e6dff9e3ee6e4"
+			"sha256": "27f77122adc5d3b609d0f6674df3fba528cb1e69e9bb6c5052b648c63791e8ed"
 		},
 		"spike": {
 			"path": "rl/models/spike.json",
-			"sha256": "d36ba9851edc682ea84b259916a7b88dae624f221c925ba6912edd0fdfa46936"
+			"sha256": "9c1cbbca393890f0de7caccd4d9faa81d5b48c021edd4501de031e841d1f8296"
 		},
 		"toss": {
 			"path": "rl/models/toss.json",
 			"sha256": "12d51ec8de50e52973b431423e687a2407b5bbc33e9ef5c24ca16deaea1feef8"
 		}
 	},
+	"phase": "D",
 	"promoted_skills": [
+		"receive",
 		"spike",
 		"serve",
 		"toss"
 	],
+	"receive_drill_success_threshold": 0.8,
 	"sets_per_matchup": 100,
 	"win_rate_threshold": 0.55
 }

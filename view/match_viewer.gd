@@ -1,9 +1,13 @@
 extends Node3D
 class_name MatchViewer
 ## Mirrors simulation snapshots from res://core/MatchSimulation.tscn into 3D visuals and HUD.
+## Loads promoted RL policies from rl/models/promoted_manifest.json for Team 0 vs Rule Team 1.
 
 const MATCH_SIM_PATH := "res://core/MatchSimulation.tscn"
 const HUMANOID_SCENE := preload("res://view/humanoid_prototype.tscn")
+const MANIFEST_PATH := "res://rl/models/promoted_manifest.json"
+const BASELINE_POLICY_PATH := "res://core/baseline_team_policy.gd"
+const RL_POLICY_PATH := "res://core/policies/rl_skill_policy.gd"
 
 enum AnimState {
 	IDLE = 0,
@@ -16,6 +20,15 @@ enum AnimState {
 	DIVE = 7,
 }
 
+const SKILL_LABELS := {
+	AnimState.RECEIVE: "RECEIVE",
+	AnimState.TOSS: "TOSS",
+	AnimState.SPIKE: "SPIKE",
+	AnimState.SERVE: "SERVE",
+}
+
+@export var use_promoted_rl: bool = true
+
 @onready var _players_root: Node3D = $Players
 @onready var _ball_mesh: MeshInstance3D = $Ball
 @onready var _landing_marker: MeshInstance3D = $LandingMarker
@@ -25,6 +38,11 @@ enum AnimState {
 var _sim: Node = null
 var _player_nodes: Dictionary = {} # key: "team_slot" -> CharacterBody3D
 var _team_materials: Array[StandardMaterial3D] = []
+var _team_a_policy_name: String = "Rule"
+var _team_b_policy_name: String = "Rule"
+var _promoted_skills: Array[String] = []
+var _rally_base_touches: int = 0
+var _last_phase: String = ""
 
 
 func _ready() -> void:
@@ -56,7 +74,55 @@ func _init_sim() -> void:
 
 	_sim = packed.instantiate()
 	add_child(_sim)
-	_status_label.text = "Simulation connected"
+	_configure_policies()
+	_status_label.text = "Simulation connected (%s vs %s)" % [_team_a_policy_name, _team_b_policy_name]
+
+
+func _configure_policies() -> void:
+	if _sim == null or not _sim.has_method("set_team_policy"):
+		return
+
+	if not use_promoted_rl or not FileAccess.file_exists(MANIFEST_PATH):
+		return
+	if not ResourceLoader.exists(BASELINE_POLICY_PATH) or not ResourceLoader.exists(RL_POLICY_PATH):
+		return
+
+	var manifest_text := FileAccess.get_file_as_string(MANIFEST_PATH)
+	var parsed: Variant = JSON.parse_string(manifest_text)
+	if not (parsed is Dictionary):
+		return
+	var manifest: Dictionary = parsed
+
+	var baseline_script := load(BASELINE_POLICY_PATH) as GDScript
+	var rl_script := load(RL_POLICY_PATH) as GDScript
+	if baseline_script == null or rl_script == null:
+		return
+
+	var rl_team: Variant = baseline_script.new()
+	var rule_team: Variant = baseline_script.new()
+	var models: Dictionary = manifest.get("models", {})
+	_promoted_skills.clear()
+
+	for skill_var in manifest.get("promoted_skills", []):
+		var skill := str(skill_var)
+		if not models.has(skill):
+			continue
+		var entry: Dictionary = models[skill]
+		var model_path := "res://" + str(entry.get("path", ""))
+		if not FileAccess.file_exists(model_path):
+			continue
+		var actor: Variant = rl_script.new()
+		if actor.call("load_model", model_path) == OK:
+			rl_team.call("set_skill_policy", skill, actor)
+			_promoted_skills.append(skill)
+
+	if not _promoted_skills.is_empty():
+		_team_a_policy_name = "RL"
+		_team_b_policy_name = "Rule"
+		_sim.call("set_team_policy", 0, rl_team)
+		_sim.call("set_team_policy", 1, rule_team)
+		if _sim.has_method("reset_match"):
+			_sim.call("reset_match")
 
 
 func _process(_delta: float) -> void:
@@ -97,14 +163,35 @@ func _update_hud(snap: Dictionary) -> void:
 	var score_arr: Array = snap.get("score", [0, 0])
 	var score_a := int(score_arr[0]) if score_arr.size() > 0 else 0
 	var score_b := int(score_arr[1]) if score_arr.size() > 1 else 0
-	_score_label.text = "TEAM A (BLUE)  %d  :  %d  TEAM B (RED)" % [score_a, score_b]
+	_score_label.text = "TEAM A [%s] (BLUE)  %d  :  %d  TEAM B [%s] (RED)" % [
+		_team_a_policy_name, score_a, score_b, _team_b_policy_name
+	]
 
 	var tick := int(snap.get("tick", 0))
 	var phase := str(snap.get("phase", "-"))
 	var serving_team := int(snap.get("serving_team", 0))
 	var server_slot := int(snap.get("server_slot", 0))
 	var team_name := "A" if serving_team == 0 else "B"
-	_status_label.text = "Phase: %s  |  Serve: Team %s #%d  |  Tick: %d" % [phase, team_name, server_slot, tick]
+
+	var total_touches := 0
+	if _sim.has_method("get_match_stats"):
+		var stats_var: Variant = _sim.call("get_match_stats")
+		if stats_var is Dictionary:
+			total_touches = int((stats_var as Dictionary).get("total_touches", 0))
+
+	if phase == "SERVE_PREP" or phase == "POINT_SCORED" or (phase != _last_phase and phase == "SERVE_IN_FLIGHT"):
+		if phase == "SERVE_PREP" or phase == "POINT_SCORED":
+			_rally_base_touches = total_touches
+	_last_phase = phase
+
+	var rally_touches := 0
+	if phase == "SERVE_IN_FLIGHT" or phase == "RALLY":
+		rally_touches = maxi(0, total_touches - _rally_base_touches)
+
+	var skills_str := ",".join(_promoted_skills) if not _promoted_skills.is_empty() else "none"
+	_status_label.text = "Phase: %s  |  Rally Touches: %d  |  Serve: Team %s #%d  |  RL[%s]  |  Tick: %d" % [
+		phase, rally_touches, team_name, server_slot, skills_str, tick
+	]
 
 
 func _update_players(snap: Dictionary) -> void:
@@ -131,6 +218,7 @@ func _update_players(snap: Dictionary) -> void:
 		var anim_state := int(p.get("anim_state", AnimState.IDLE))
 		var anim_phase := float(p.get("anim_phase", 0.0))
 		_apply_procedural_pose(node, anim_state, anim_phase)
+		_update_player_skill_label(node, anim_state)
 
 	for key in _player_nodes.keys():
 		if not seen_keys.has(key):
@@ -145,8 +233,30 @@ func _get_or_create_player(key: String, team: int) -> CharacterBody3D:
 	instance.name = "Player_%s" % key
 	_players_root.add_child(instance)
 	_apply_team_material(instance, _team_materials[team])
+
+	var skill_label := Label3D.new()
+	skill_label.name = "SkillLabel"
+	skill_label.position = Vector3(0.0, 2.4, 0.0)
+	skill_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	skill_label.font_size = 96
+	skill_label.outline_size = 18
+	skill_label.modulate = Color(1.0, 0.96, 0.45) if team == 0 else Color(1.0, 0.85, 0.85)
+	skill_label.visible = false
+	instance.add_child(skill_label)
+
 	_player_nodes[key] = instance
 	return instance
+
+
+func _update_player_skill_label(player_node: Node, anim_state: int) -> void:
+	var label := player_node.get_node_or_null("SkillLabel") as Label3D
+	if label == null:
+		return
+	if SKILL_LABELS.has(anim_state):
+		label.text = SKILL_LABELS[anim_state]
+		label.visible = true
+	else:
+		label.visible = false
 
 
 func _apply_team_material(player_node: Node, mat: StandardMaterial3D) -> void:

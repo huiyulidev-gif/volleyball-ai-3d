@@ -35,7 +35,7 @@ EVAL_EPISODES = 128
 class GodotDrill(gym.Env):
     metadata = {"render_modes": []}
 
-    def __init__(self, skill: str, seed: int, log_path: Path):
+    def __init__(self, skill: str, seed: int, log_path: Path, feeds: Path | None = None, holdout: bool = False):
         super().__init__()
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (OBS_SIZE,), np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (ACTION_SIZE,), np.float32)
@@ -45,9 +45,11 @@ class GodotDrill(gym.Env):
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 port = probe.getsockname()[1]
+            options = [f"--skill={skill}", f"--port={port}", f"--seed={seed}"]
+            if feeds is not None:
+                options.extend([f"--feeds={feeds}", f"--holdout={str(holdout).lower()}"])
             self.process = subprocess.Popen(
-                [str(GODOT), "--headless", "--path", str(ROOT), "-s", "rl/drill_server.gd",
-                 "--", f"--skill={skill}", f"--port={port}", f"--seed={seed}"],
+                [str(GODOT), "--headless", "--path", str(ROOT), "-s", "rl/drill_server.gd", "--", *options],
                 cwd=ROOT, stdout=self.log, stderr=subprocess.STDOUT,
             )
             deadline = time.monotonic() + 15
@@ -75,6 +77,9 @@ class GodotDrill(gym.Env):
         if "error" in response:
             raise RuntimeError(response["error"])
         return response
+
+    def set_curriculum(self, difficulty: float) -> None:
+        self._request(op="curriculum", fraction=difficulty)
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
@@ -120,9 +125,10 @@ def checkpoint(model: PPO, path: Path) -> None:
 
 
 class RecoveryCallback(BaseCallback):
-    def __init__(self, path: Path, every: int = 10000):
+    def __init__(self, path: Path, curriculum_steps: int = 0, every: int = 10000):
         super().__init__()
         self.path = path
+        self.curriculum_steps = curriculum_steps
         self.every = every
         self.last = 0
 
@@ -130,10 +136,16 @@ class RecoveryCallback(BaseCallback):
         return True
 
     def _on_rollout_start(self) -> None:
+        if self.curriculum_steps:
+            self.training_env.env_method("set_curriculum", receive_difficulty(self.num_timesteps, self.curriculum_steps))
         # At rollout start the previous PPO update is already in the checkpoint.
         if self.num_timesteps - self.last >= self.every:
             checkpoint(self.model, self.path)
             self.last = self.num_timesteps
+
+
+def receive_difficulty(timesteps: int, total: int) -> float:
+    return float(np.clip((timesteps / total - 0.30) / 0.70, 0.0, 1.0))
 
 
 def export_actor(model: PPO, destination: Path, samples: np.ndarray, run_dir: Path):
@@ -168,9 +180,10 @@ def export_actor(model: PPO, destination: Path, samples: np.ndarray, run_dir: Pa
     return metrics
 
 
-def train(skill: str, steps: int, seed: int, resume: bool, smoke: bool = False):
+def train(skill: str, steps: int, seed: int, resume: bool, smoke: bool = False,
+          phase_d: bool = False, feeds: Path | None = None):
     torch.set_num_threads(1)
-    run_dir = RUN_ROOT / skill / ("smoke" if smoke else "production")
+    run_dir = RUN_ROOT / skill / ("smoke" if smoke else "phase_d" if phase_d else "production")
     run_dir.mkdir(parents=True, exist_ok=True)
     destination = run_dir / f"{skill}.json" if smoke else ROOT / "rl" / "models" / f"{skill}.json"
     metrics_path = run_dir / "metrics.json"
@@ -184,7 +197,7 @@ def train(skill: str, steps: int, seed: int, resume: bool, smoke: bool = False):
     started = time.monotonic()
     previous_time = json.loads(progress.read_text())["seconds"] if resume and progress.exists() else 0.0
     factories = [
-        (lambda index=index: GodotDrill(skill, seed + index, run_dir / f"worker-{index}.log"))
+        (lambda index=index: GodotDrill(skill, seed + index, run_dir / f"worker-{index}.log", feeds))
         for index in range(N_ENVS)
     ]
     env = SubprocVecEnv(factories, start_method="forkserver")
@@ -205,13 +218,16 @@ def train(skill: str, steps: int, seed: int, resume: bool, smoke: bool = False):
         if remaining < 0 or remaining % rollout_size:
             raise ValueError(f"Remaining steps must be a nonnegative multiple of {rollout_size}: {remaining}")
         if remaining:
-            model.learn(remaining, reset_num_timesteps=False, callback=RecoveryCallback(latest))
+            curriculum = steps if phase_d and skill == "receive" else 0
+            if curriculum:
+                env.env_method("set_curriculum", receive_difficulty(model.num_timesteps, curriculum))
+            model.learn(remaining, reset_num_timesteps=False, callback=RecoveryCallback(latest, curriculum))
             checkpoint(model, latest)
     finally:
         env.close()
         atomic_json(progress, {"seconds": previous_time + time.monotonic() - started})
 
-    evaluation = GodotDrill(skill, seed + 100_000, run_dir / "evaluation.log")
+    evaluation = GodotDrill(skill, seed + 100_000, run_dir / "evaluation.log", feeds, holdout=True)
     samples, returns = [], []
     successes = contacts = 0
     try:
@@ -252,8 +268,9 @@ def main():
     parser.add_argument("--seed", type=int, default=1031)
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--phase-d", action="store_true")
     args = parser.parse_args()
-    train(args.skill, args.steps, args.seed, args.resume, args.smoke)
+    train(args.skill, args.steps, args.seed, args.resume, args.smoke, args.phase_d)
 
 
 if __name__ == "__main__":

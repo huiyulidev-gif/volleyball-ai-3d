@@ -19,7 +19,7 @@ const RALLY_TIMEOUT_TICKS := 60 * PHYSICS_HZ
 const STALL_TICKS := 2 * PHYSICS_HZ
 const STALL_SPEED := 0.05
 const SERVE_TARGET_DEPTH := 6.8
-const ATTACK_TARGET_DEPTH := 8.6
+const ATTACK_TARGET_DEPTH := 4.35
 
 const FORMATION := [
 	Vector3(-2.0, 0, -2.8), Vector3(-2.0, 0, 0), Vector3(-2.0, 0, 2.8),

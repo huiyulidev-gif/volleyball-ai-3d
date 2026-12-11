@@ -29,6 +29,8 @@ var _shot_lane := 0.0
 var _errors := 0
 var _skill_counts: Dictionary
 var _last_spike_team := -1
+var _spike_kills_by_team: Array[int] = [0, 0]
+var _serve_aces_by_team: Array[int] = [0, 0]
 var _players: Array[Player] = []
 
 
@@ -71,6 +73,8 @@ func reset_match(seed_val: int = -1) -> void:
 	_tick = 0
 	_accumulated_dt = 0.0
 	_errors = 0
+	_spike_kills_by_team = [0, 0]
+	_serve_aces_by_team = [0, 0]
 	_skill_counts = {"receive_count": 0, "toss_count": 0, "spike_count": 0, "three_hit_attacks": 0, "spike_kills": 0}
 	_prepare_serve()
 
@@ -138,7 +142,11 @@ func _step_tick() -> void:
 		if server.action_until > _tick:
 			_rules.start_serve(_tick)
 			_animate_hit(server, Anim.SERVE)
-			_ball_vel = _aim_across_net(server, Config.SERVE_TARGET_DEPTH, 1.68)
+			if server.input.get("jump", false):
+				_ball_pos.y = 3.55
+				_ball_vel = _aim_across_net(server, Config.SERVE_TARGET_DEPTH, 1.15)
+			else:
+				_ball_vel = _aim_across_net(server, Config.SERVE_TARGET_DEPTH, 1.68)
 			_shot_lane = _rng.randf_range(-1.0, 1.0)
 		elif _phase_ticks >= SERVE_PREP_LIMIT:
 			_rules.award_point(1 - _rules.serving_team, Rules.Fault.SERVE_TIMEOUT)
@@ -299,10 +307,15 @@ func _advance_ball() -> void:
 		_ball_pos.y = Config.BALL_RADIUS
 		var rallies_before := _rules.total_rallies
 		var attack_team := _last_spike_team
+		var was_serve := _rules.phase == Phase.SERVE_IN_FLIGHT
+		var serves_before := _rules.serve_successes
 		_rules.floor_contact(_ball_pos)
+		if was_serve and _rules.serve_successes > serves_before:
+			_serve_aces_by_team[_rules.serving_team] += 1
 		if attack_team >= 0 and _rules.total_rallies > rallies_before \
 			and _rules.last_fault == Rules.Fault.NONE and _rules.serving_team == attack_team:
 			_skill_counts.spike_kills += 1
+			_spike_kills_by_team[attack_team] += 1
 
 
 func _net_contact_time(dt: float) -> float:
@@ -352,7 +365,10 @@ func _hit_ball(player: Player) -> void:
 		1:
 			_skill_counts.receive_count += 1
 			_animate_hit(player, Anim.RECEIVE)
-			_ball_vel = _aim_at_teammate(player, 1.31)
+			var apex := maxf(_ball_pos.y + 0.25, 3.55)
+			var launch_t := sqrt(2.0 * (apex - _ball_pos.y) / Config.GRAVITY)
+			var fall_t := sqrt(2.0 * (apex - Config.BALL_RADIUS) / Config.GRAVITY)
+			_ball_vel = _aim_at_teammate(player, launch_t + fall_t)
 		2:
 			_skill_counts.toss_count += 1
 			_animate_hit(player, Anim.TOSS)
@@ -363,7 +379,7 @@ func _hit_ball(player: Player) -> void:
 				_skill_counts.spike_count += 1
 				_last_spike_team = Config.team_of(player.slot)
 				_animate_hit(player, Anim.SPIKE)
-				_ball_vel = _aim_across_net(player, Config.ATTACK_TARGET_DEPTH, 0.73)
+				_ball_vel = _drive_spike(player)
 			else:
 				_animate_hit(player, Anim.TOSS)
 				_ball_vel = _aim_across_net(player, Config.ATTACK_TARGET_DEPTH, 1.4)
@@ -395,6 +411,23 @@ func _aim_at_teammate(player: Player, duration: float, attack_set: bool = false)
 			best = preference
 			target = home
 	return _velocity_to(target + Vector3.UP * Config.BALL_RADIUS, duration)
+
+
+## Use the shortest flight that clears both net faces when physically possible.
+## A contact too low or too far back can still hit the tape.
+func _drive_spike(player: Player) -> Vector3:
+	var depth: float = Config.ATTACK_TARGET_DEPTH
+	var span := absf(_ball_pos.x) + depth
+	var duration := 0.49
+	for face in [-NET_BALL_EDGE, NET_BALL_EDGE]:
+		var portion := (absf(_ball_pos.x) + float(face)) / span
+		if portion > 0.02 and portion < 0.98:
+			var straight_height := lerpf(_ball_pos.y, Config.BALL_RADIUS, portion)
+			var rise := Config.NET_HEIGHT + Config.BALL_RADIUS + 0.065 - straight_height
+			if rise > 0.0:
+				var needed := sqrt(2.0 * rise / (Config.GRAVITY * portion * (1.0 - portion)))
+				duration = maxf(duration, needed)
+	return _aim_across_net(player, depth, minf(duration, 0.67))
 
 
 func _aim_across_net(player: Player, depth: float, duration: float) -> Vector3:
@@ -455,4 +488,6 @@ func get_match_stats() -> Dictionary:
 		"receive_count": _skill_counts.receive_count, "toss_count": _skill_counts.toss_count,
 		"spike_count": _skill_counts.spike_count, "three_hit_attacks": _skill_counts.three_hit_attacks,
 		"spike_kills": _skill_counts.spike_kills,
+		"spike_kills_by_team": _spike_kills_by_team.duplicate(),
+		"serve_aces_by_team": _serve_aces_by_team.duplicate(),
 	}

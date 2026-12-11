@@ -7,7 +7,7 @@ const Encoder = preload("res://rl/obs_encoder.gd")
 func decide(context: Dictionary) -> Dictionary:
 	var input := contact_input(context, false)
 	# Wait to read the direction of a fast attack near the net.
-	if absf(context.ball_vel.x) > 11.0 and context.ball_pos.x * Config.side(context.team) < 3.2:
+	if absf(context.ball_vel.x) > 9.8 and context.ball_pos.x * Config.side(context.team) < 3.2:
 		input.move_dir = Vector2.ZERO
 	return input
 

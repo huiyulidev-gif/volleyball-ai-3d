@@ -10,7 +10,7 @@ var _pending := PackedByteArray()
 
 
 func _initialize() -> void:
-	var options := {"skill": "receive", "port": "0", "seed": "0"}
+	var options := {"skill": "receive", "port": "0", "seed": "0", "feeds": "", "holdout": "false"}
 	for argument in OS.get_cmdline_user_args():
 		var pair := argument.trim_prefix("--").split("=", true, 1)
 		if pair.size() == 2 and options.has(pair[0]):
@@ -28,6 +28,11 @@ func _initialize() -> void:
 		return
 	_drill = Drill.new()
 	_drill.configure(options.skill, int(options.seed))
+	if not options.feeds.is_empty() and not _drill.load_spike_feeds(options.feeds, options.holdout == "true"):
+		printerr("Unable to load all recorded toss variants")
+		_drill.free()
+		quit(2)
+		return
 	while not listener.is_connection_available():
 		OS.delay_usec(500)
 	var peer := listener.take_connection()
@@ -62,6 +67,12 @@ func _dispatch(request: Variant) -> Dictionary:
 	if not request is Dictionary:
 		return {"error": "Expected a JSON object"}
 	match request.get("op"):
+		"curriculum":
+			var fraction: Variant = request.get("fraction")
+			if not (fraction is int or fraction is float) or not is_finite(fraction):
+				return {"error": "Curriculum requires a finite difficulty"}
+			_drill.set_curriculum(fraction)
+			return {"ok": true}
 		"reset":
 			return {"observation": Array(_drill.reset_episode(request.get("seed")))}
 		"step":

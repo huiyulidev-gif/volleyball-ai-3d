@@ -1,0 +1,148 @@
+{
+	"matchups": {
+		"baseline": {
+			"completed": 100.0,
+			"deadball_resets": 0.0,
+			"errors": 0.0,
+			"mean_touches": 4.0,
+			"passed": true,
+			"points": 1962.0,
+			"rl_aces": 0.0,
+			"rl_spike_kills": 601.0,
+			"rl_wins": 50.0,
+			"rule_aces": 0.0,
+			"rule_spike_kills": 601.0,
+			"rule_wins": 50.0,
+			"seconds": 40.92938,
+			"skills": [],
+			"spike_kills": 1202.0,
+			"three_hit_attacks": 1962.0,
+			"total_touches": 7848.0,
+			"win_rate": 0.5
+		},
+		"integrated": {
+			"completed": 100,
+			"deadball_resets": 0,
+			"errors": 0,
+			"mean_touches": 4.46533333333333,
+			"passed": true,
+			"points": 1500,
+			"rl_aces": 15,
+			"rl_spike_kills": 680,
+			"rl_wins": 100,
+			"rule_aces": 16,
+			"rule_spike_kills": 331,
+			"rule_wins": 0,
+			"seconds": 34.96245,
+			"skills": [
+				"receive",
+				"serve",
+				"toss",
+				"spike"
+			],
+			"spike_kills": 1011,
+			"three_hit_attacks": 1715,
+			"total_touches": 6698,
+			"win_rate": 1.0
+		},
+		"receive": {
+			"completed": 100.0,
+			"deadball_resets": 0.0,
+			"errors": 0.0,
+			"mean_touches": 4.41260273972603,
+			"passed": true,
+			"points": 1825.0,
+			"rl_aces": 0.0,
+			"rl_spike_kills": 635.0,
+			"rl_wins": 74.0,
+			"rule_aces": 25.0,
+			"rule_spike_kills": 335.0,
+			"rule_wins": 26.0,
+			"seconds": 43.779634,
+			"skills": [
+				"receive"
+			],
+			"spike_kills": 970.0,
+			"three_hit_attacks": 2076.0,
+			"total_touches": 8053.0,
+			"win_rate": 0.74
+		},
+		"serve": {
+			"completed": 100.0,
+			"deadball_resets": 0.0,
+			"errors": 0.0,
+			"mean_touches": 3.98776134625191,
+			"passed": false,
+			"points": 1961.0,
+			"rl_aces": 8.0,
+			"rl_spike_kills": 603.0,
+			"rl_wins": 52.0,
+			"rule_aces": 0.0,
+			"rule_spike_kills": 601.0,
+			"rule_wins": 48.0,
+			"seconds": 38.622139,
+			"skills": [
+				"serve"
+			],
+			"spike_kills": 1204.0,
+			"three_hit_attacks": 1953.0,
+			"total_touches": 7820.0,
+			"win_rate": 0.52
+		},
+		"spike": {
+			"completed": 100,
+			"deadball_resets": 0,
+			"errors": 0,
+			"mean_touches": 4.0,
+			"passed": true,
+			"points": 1763,
+			"rl_aces": 0,
+			"rl_spike_kills": 707,
+			"rl_wins": 100,
+			"rule_aces": 0,
+			"rule_spike_kills": 657,
+			"rule_wins": 0,
+			"seconds": 39.457184,
+			"skills": [
+				"spike"
+			],
+			"spike_kills": 1364,
+			"three_hit_attacks": 1763,
+			"total_touches": 7052,
+			"win_rate": 1.0
+		},
+		"toss": {
+			"completed": 100.0,
+			"deadball_resets": 0.0,
+			"errors": 0.0,
+			"mean_touches": 4.08396946564886,
+			"passed": false,
+			"points": 1965.0,
+			"rl_aces": 0.0,
+			"rl_spike_kills": 567.0,
+			"rl_wins": 48.0,
+			"rule_aces": 0.0,
+			"rule_spike_kills": 624.0,
+			"rule_wins": 52.0,
+			"seconds": 41.995345,
+			"skills": [
+				"toss"
+			],
+			"spike_kills": 1191.0,
+			"three_hit_attacks": 2020.0,
+			"total_touches": 8025.0,
+			"win_rate": 0.48
+		}
+	},
+	"model_sha256": {
+		"receive": "d86f2bc0860dab9d3910bd5c6ed5bf7c76f4662bff264523380fcd4a5651d278",
+		"serve": "27f77122adc5d3b609d0f6674df3fba528cb1e69e9bb6c5052b648c63791e8ed",
+		"spike": "9c1cbbca393890f0de7caccd4d9faa81d5b48c021edd4501de031e841d1f8296",
+		"toss": "12d51ec8de50e52973b431423e687a2407b5bbc33e9ef5c24ca16deaea1feef8"
+	},
+	"training_success": {
+		"receive": 0.8984375,
+		"serve": 1.0,
+		"spike": 0.984375
+	}
+}
