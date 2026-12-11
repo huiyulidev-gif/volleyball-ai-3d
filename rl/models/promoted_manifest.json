@@ -1,0 +1,33 @@
+{
+	"drill_candidate_threshold": 0.85,
+	"individual_passes": [
+		"spike"
+	],
+	"integrated_candidates": [
+		"serve",
+		"toss",
+		"spike"
+	],
+	"integrated_passed": true,
+	"models": {
+		"serve": {
+			"path": "rl/models/serve.json",
+			"sha256": "bcb25544e3bb6c026fa0405720664f0d6150d8882a0f0445ac1e6dff9e3ee6e4"
+		},
+		"spike": {
+			"path": "rl/models/spike.json",
+			"sha256": "d36ba9851edc682ea84b259916a7b88dae624f221c925ba6912edd0fdfa46936"
+		},
+		"toss": {
+			"path": "rl/models/toss.json",
+			"sha256": "12d51ec8de50e52973b431423e687a2407b5bbc33e9ef5c24ca16deaea1feef8"
+		}
+	},
+	"promoted_skills": [
+		"spike",
+		"serve",
+		"toss"
+	],
+	"sets_per_matchup": 100,
+	"win_rate_threshold": 0.55
+}

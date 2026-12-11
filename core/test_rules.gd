@@ -5,6 +5,7 @@ const Rules = preload("res://core/match_rules.gd")
 const Predictor = preload("res://core/ball_predictor.gd")
 const Simulation = preload("res://core/MatchSimulation.tscn")
 const Phase = Config.MatchPhase
+const Baseline = preload("res://core/baseline_team_policy.gd")
 const SETS := 100
 const MAX_SET_TICKS := 120_000
 
@@ -161,6 +162,9 @@ func _test_timing() -> void:
 
 func _run_sets() -> void:
 	var simulation := Simulation.instantiate()
+	simulation.set_team_policy(0, Baseline.new())
+	simulation.set_team_policy(1, Baseline.new())
+	var skill_counts := {"receive_count": 0, "toss_count": 0, "spike_count": 0, "three_hit_attacks": 0, "spike_kills": 0}
 	var wins := [0, 0]
 	var completed := 0
 	var errors := 0
@@ -191,6 +195,8 @@ func _run_sets() -> void:
 		successes += stats.serve_successes
 		touches += stats.total_touches
 		points += stats.total_rallies
+		for key: String in skill_counts:
+			skill_counts[key] += stats[key]
 	simulation.free()
 	var seconds := float(elapsed_usec) / 1_000_000.0
 	var mean_sec := seconds / SETS
@@ -210,5 +216,7 @@ func _run_sets() -> void:
 		completed == SETS and errors == 0 and deadballs == 0 and mean_sec <= 4.0
 		and wins[0] >= 45 and wins[0] <= 55 and serve_rate >= 0.85 and mean_touches >= 2.5
 	)
+	print("Skill counts: ", JSON.stringify(skill_counts))
+	meets_targets = meets_targets and skill_counts.three_hit_attacks > 0 and skill_counts.spike_kills > 0
 	print("Acceptance targets: ", "PASS" if meets_targets else "FAIL")
 	quit(0 if meets_targets else 1)

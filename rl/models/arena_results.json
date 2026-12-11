@@ -1,0 +1,108 @@
+{
+	"matchups": {
+		"integrated": {
+			"completed": 100.0,
+			"deadball_resets": 1.0,
+			"errors": 0.0,
+			"mean_touches": 11.2564655172414,
+			"passed": true,
+			"points": 1392.0,
+			"rl_wins": 98.0,
+			"rule_wins": 2.0,
+			"seconds": 59.103909,
+			"skills": [
+				"serve",
+				"toss",
+				"spike"
+			],
+			"spike_kills": 52.0,
+			"three_hit_attacks": 4586.0,
+			"total_touches": 15669.0,
+			"win_rate": 0.98
+		},
+		"receive": {
+			"completed": 100.0,
+			"deadball_resets": 0.0,
+			"errors": 0.0,
+			"mean_touches": 7.68229166666667,
+			"passed": false,
+			"points": 1728.0,
+			"rl_wins": 38.0,
+			"rule_wins": 62.0,
+			"seconds": 54.076193,
+			"skills": [
+				"receive"
+			],
+			"spike_kills": 163.0,
+			"three_hit_attacks": 3849.0,
+			"total_touches": 13275.0,
+			"win_rate": 0.38
+		},
+		"serve": {
+			"completed": 100.0,
+			"deadball_resets": 0.0,
+			"errors": 0.0,
+			"mean_touches": 8.21712367095691,
+			"passed": false,
+			"points": 1787.0,
+			"rl_wins": 51.0,
+			"rule_wins": 49.0,
+			"seconds": 55.883824,
+			"skills": [
+				"serve"
+			],
+			"spike_kills": 77.0,
+			"three_hit_attacks": 4299.0,
+			"total_touches": 14684.0,
+			"win_rate": 0.51
+		},
+		"spike": {
+			"completed": 100.0,
+			"deadball_resets": 2.0,
+			"errors": 0.0,
+			"mean_touches": 12.4855895196507,
+			"passed": true,
+			"points": 1145.0,
+			"rl_wins": 100.0,
+			"rule_wins": 0.0,
+			"seconds": 54.092779,
+			"skills": [
+				"spike"
+			],
+			"spike_kills": 56.0,
+			"three_hit_attacks": 4382.0,
+			"total_touches": 14296.0,
+			"win_rate": 1.0
+		},
+		"toss": {
+			"completed": 100.0,
+			"deadball_resets": 0.0,
+			"errors": 0.0,
+			"mean_touches": 8.21093318608504,
+			"passed": false,
+			"points": 1811.0,
+			"rl_wins": 51.0,
+			"rule_wins": 49.0,
+			"seconds": 56.990693,
+			"skills": [
+				"toss"
+			],
+			"spike_kills": 81.0,
+			"three_hit_attacks": 4353.0,
+			"total_touches": 14870.0,
+			"win_rate": 0.51
+		}
+	},
+	"model_sha256": {
+		"receive": "ddd48cdb3eb745f56381947c466e7cf61a5b5dfe130b3a173793eda12ed382c4",
+		"serve": "bcb25544e3bb6c026fa0405720664f0d6150d8882a0f0445ac1e6dff9e3ee6e4",
+		"spike": "d36ba9851edc682ea84b259916a7b88dae624f221c925ba6912edd0fdfa46936",
+		"toss": "12d51ec8de50e52973b431423e687a2407b5bbc33e9ef5c24ca16deaea1feef8"
+	},
+	"training_success": {
+		"receive": 0.4921875,
+		"serve": 1.0,
+		"spike": 0.984375,
+		"toss": 0.875
+	}
+}

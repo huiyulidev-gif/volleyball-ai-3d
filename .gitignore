@@ -17,6 +17,10 @@ rl/checkpoints/
 *.pt
 *.onnx
 
+# Logs
+*.log
+rl/*.log
+
 # OS
 .DS_Store
 Thumbs.db

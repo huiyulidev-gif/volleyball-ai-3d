@@ -27,6 +27,8 @@ var _ball_pos := Vector3.ZERO
 var _ball_vel := Vector3.ZERO
 var _shot_lane := 0.0
 var _errors := 0
+var _skill_counts: Dictionary
+var _last_spike_team := -1
 var _players: Array[Player] = []
 
 
@@ -69,6 +71,7 @@ func reset_match(seed_val: int = -1) -> void:
 	_tick = 0
 	_accumulated_dt = 0.0
 	_errors = 0
+	_skill_counts = {"receive_count": 0, "toss_count": 0, "spike_count": 0, "three_hit_attacks": 0, "spike_kills": 0}
 	_prepare_serve()
 
 
@@ -103,6 +106,7 @@ func step_sim(dt: float = Config.FIXED_DT) -> void:
 
 func _prepare_serve() -> void:
 	_rules.prepare_serve()
+	_last_spike_team = -1
 	_phase_ticks = 0
 	_players.clear()
 	for slot in range(12):
@@ -171,9 +175,13 @@ func _update_inputs() -> void:
 		):
 			_errors += 1
 			input = Config.PlayerInput.make()
-		if input.get("action", false) and not player.input.get("action", false):
-			player.action_until = _tick + Config.ACTION_TICKS
-		player.input = input
+		_apply_player_input(player, input)
+
+
+func _apply_player_input(player: Player, input: Dictionary) -> void:
+	if input.get("action", false) and player.action_until <= _tick:
+		player.action_until = _tick + Config.ACTION_TICKS
+	player.input = input
 
 
 func _observation(positions: PackedVector3Array) -> Dictionary:
@@ -289,7 +297,12 @@ func _advance_ball() -> void:
 		_rules.out_contact(Rules.Fault.OUT)
 	elif floor_time <= travel_time:
 		_ball_pos.y = Config.BALL_RADIUS
+		var rallies_before := _rules.total_rallies
+		var attack_team := _last_spike_team
 		_rules.floor_contact(_ball_pos)
+		if attack_team >= 0 and _rules.total_rallies > rallies_before \
+			and _rules.last_fault == Rules.Fault.NONE and _rules.serving_team == attack_team:
+			_skill_counts.spike_kills += 1
 
 
 func _net_contact_time(dt: float) -> float:
@@ -334,15 +347,21 @@ func _check_contacts() -> void:
 
 
 func _hit_ball(player: Player) -> void:
+	_last_spike_team = -1
 	match _rules.team_touches:
 		1:
+			_skill_counts.receive_count += 1
 			_animate_hit(player, Anim.RECEIVE)
 			_ball_vel = _aim_at_teammate(player, 1.31)
 		2:
+			_skill_counts.toss_count += 1
 			_animate_hit(player, Anim.TOSS)
-			_ball_vel = _aim_at_teammate(player, 1.72)
+			_ball_vel = _aim_at_teammate(player, 1.92, true)
 		3:
+			_skill_counts.three_hit_attacks += 1
 			if _ball_pos.y >= 2.95:
+				_skill_counts.spike_count += 1
+				_last_spike_team = Config.team_of(player.slot)
 				_animate_hit(player, Anim.SPIKE)
 				_ball_vel = _aim_across_net(player, Config.ATTACK_TARGET_DEPTH, 0.73)
 			else:
@@ -357,7 +376,7 @@ func _animate_hit(player: Player, state: int) -> void:
 	player.anim_tick = _tick
 
 
-func _aim_at_teammate(player: Player, duration: float) -> Vector3:
+func _aim_at_teammate(player: Player, duration: float, attack_set: bool = false) -> Vector3:
 	var team := Config.team_of(player.slot)
 	var aim := _aim_direction(player)
 	var best := -INF
@@ -365,7 +384,11 @@ func _aim_at_teammate(player: Player, duration: float) -> Vector3:
 	for slot in range(6 * team, 6 * team + 6):
 		if slot == player.slot:
 			continue
+		if attack_set and slot % 6 >= 3:
+			continue
 		var home: Vector3 = Config.FORMATION[slot]
+		if attack_set:
+			home.x = Config.side(team) * 0.60
 		var offset := Config.horizontal(home - _ball_pos)
 		var preference := aim.dot(offset.normalized()) - offset.length() * 0.025
 		if preference > best:
@@ -429,4 +452,7 @@ func get_match_stats() -> Dictionary:
 		"total_rallies": _rules.total_rallies, "total_touches": _rules.total_touches,
 		"serve_attempts": _rules.serve_attempts, "serve_successes": _rules.serve_successes,
 		"deadball_resets": _rules.deadball_resets, "errors": _errors,
+		"receive_count": _skill_counts.receive_count, "toss_count": _skill_counts.toss_count,
+		"spike_count": _skill_counts.spike_count, "three_hit_attacks": _skill_counts.three_hit_attacks,
+		"spike_kills": _skill_counts.spike_kills,
 	}
