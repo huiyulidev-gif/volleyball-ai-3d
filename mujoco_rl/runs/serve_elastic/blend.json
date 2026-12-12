@@ -1,0 +1,106 @@
+{
+  "candidate": "blend_step_002539520_0.1.pkl",
+  "trials": {
+    "blend_step_002539520_0.1.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.9,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 15.605906987790044
+    },
+    "blend_step_002539520_0.25.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.9,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 15.592909858043985
+    },
+    "blend_step_002539520_0.5.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.9,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 15.478926102823436
+    },
+    "blend_step_002539520_0.75.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.75,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 15.274875296253551
+    },
+    "blend_step_007618560_0.1.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.9,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 15.497094386089236
+    },
+    "blend_step_007618560_0.25.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.85,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 15.27281969512065
+    },
+    "blend_step_007618560_0.5.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.5,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 14.79955481679914
+    },
+    "blend_step_007618560_0.75.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.45,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 14.368342054072144
+    },
+    "blend_step_012697600_0.1.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.9,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 15.51564705593331
+    },
+    "blend_step_012697600_0.25.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.9,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 15.289203465806676
+    },
+    "blend_step_012697600_0.5.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.6,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 14.739210852274587
+    },
+    "blend_step_012697600_0.75.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.45,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 14.006659050331209
+    }
+  },
+  "metrics": {
+    "episodes": 20,
+    "contact_rate": 1.0,
+    "net_cross_rate": 0.9,
+    "inbounds_rate": 0.0,
+    "mean_ball_speed_mps": 15.605906987790044
+  },
+  "holdout": {
+    "episodes": 20,
+    "contact_rate": 1.0,
+    "net_cross_rate": 0.95,
+    "inbounds_rate": 0.0,
+    "mean_ball_speed_mps": 15.5739337330054
+  },
+  "published": true,
+  "original_weight": 0.9,
+  "trained_weight": 0.1
+}

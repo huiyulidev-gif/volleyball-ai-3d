@@ -1,0 +1,54 @@
+{
+  "selected": "step_006717440.pkl",
+  "promoted": true,
+  "metrics": {
+    "episodes": 20,
+    "success_rate": 0.05,
+    "mean_rise_cm": 30.480566175930527,
+    "landing_survival_rate": 0.95
+  },
+  "trials": {
+    "previous.pkl": {
+      "episodes": 20,
+      "success_rate": 0.0,
+      "mean_rise_cm": 14.28260794902869,
+      "landing_survival_rate": 0.75
+    },
+    "step_003358720.pkl": {
+      "episodes": 20,
+      "success_rate": 0.0,
+      "mean_rise_cm": 23.188950038265308,
+      "landing_survival_rate": 0.95
+    },
+    "step_006717440.pkl": {
+      "episodes": 20,
+      "success_rate": 0.05,
+      "mean_rise_cm": 30.480566175930527,
+      "landing_survival_rate": 0.95
+    },
+    "step_010076160.pkl": {
+      "episodes": 20,
+      "success_rate": 0.15,
+      "mean_rise_cm": 31.535769289901715,
+      "landing_survival_rate": 0.8
+    },
+    "step_013434880.pkl": {
+      "episodes": 20,
+      "success_rate": 0.1,
+      "mean_rise_cm": 33.262032149591775,
+      "landing_survival_rate": 0.6
+    },
+    "step_016793600.pkl": {
+      "episodes": 20,
+      "success_rate": 0.0,
+      "mean_rise_cm": 20.98445822156399,
+      "landing_survival_rate": 0.4
+    },
+    "step_020152320.pkl": {
+      "episodes": 20,
+      "success_rate": 0.1,
+      "mean_rise_cm": 20.66074696349871,
+      "landing_survival_rate": 0.45
+    }
+  }
+}

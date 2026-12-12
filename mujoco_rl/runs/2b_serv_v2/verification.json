@@ -1,0 +1,16 @@
+{
+  "primary": {
+    "episodes": 20,
+    "contact_rate": 1.0,
+    "net_cross_rate": 1.0,
+    "inbounds_rate": 1.0,
+    "mean_ball_speed_mps": 10.44333273592429
+  },
+  "holdout": {
+    "episodes": 20,
+    "contact_rate": 1.0,
+    "net_cross_rate": 1.0,
+    "inbounds_rate": 1.0,
+    "mean_ball_speed_mps": 10.480293687211356
+  }
+}

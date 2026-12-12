@@ -1,0 +1,10 @@
+{
+  "episodes": 20,
+  "contact_ms": 18.25,
+  "max_contact_ms": 20.0,
+  "release_vz": 8.490314306660384,
+  "upward_rate": 1.0,
+  "contact_rate": 1.0,
+  "valid_receive_rate": 1.0,
+  "survival_rate": 1.0
+}

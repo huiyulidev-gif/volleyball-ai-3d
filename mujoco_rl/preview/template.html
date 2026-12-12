@@ -1,0 +1,100 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>배구 동작실 · MJX Replay</title>
+<style>
+*{box-sizing:border-box}body{background:#080f19;color:#edf4fc;font:15px system-ui;margin:22px auto;padding:0 18px;max-width:1100px}
+header,section,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:24px;margin:0 0 12px}small{color:#6ce2c7;letter-spacing:2px;font-weight:bold}
+button,select{background:#203048;color:#dce9f7;border:1px solid #31445d;padding:8px 14px;border-radius:8px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#6ce2c7}.on,#playBtn{background:#6ce2c7;color:#082021;font-weight:bold}
+#episode{margin-left:auto}main{position:relative;margin:12px 0;border:1px solid #27384d;border-radius:14px;overflow:hidden}
+canvas{width:100%;display:block;background:linear-gradient(#101d30,#17334a);touch-action:none;cursor:grab}
+#stats{display:flex;justify-content:space-around;background:#121e2e;padding:12px 0;flex-wrap:wrap;color:#a8bbcf;font-variant-numeric:tabular-nums}
+strong{color:white;margin-left:8px}input{flex:1;min-width:80px;accent-color:#6ce2c7}section{margin:10px 0}
+footer{font-size:13px;color:#99afc9;margin:14px 0}#clock{font:14px monospace}#note{color:#ffd080}
+</style>
+<header><h1>배구 동작실</h1><small>MJX　/　POLICY REPLAY</small></header>
+<nav><select id="episode" aria-label="에피소드"></select></nav>
+<main><canvas width="1500" height="675"></canvas><div id="stats"></div></main>
+<section><button id="playBtn">일시정지</button><button id="prev" title="이전 프레임">◀</button><button id="nextBtn" title="다음 프레임">▶</button>
+<input aria-label="시간" id="seek" type="range" min="0" value="0"><span id="clock"></span><select id="speed" aria-label="배속"></select><button class="on" id="repeat">반복</button></section>
+<section><button id="front">정면</button><button id="side">측면</button><button id="back">후면</button><button id="free">자유 시점</button><button id="wide">코트 전체</button><button class="on" id="follow">선수 추적</button>　드래그 회전 · 휠 확대</section>
+<footer><span id="file"></span><span id="note"></span></footer>
+<script>
+const data=__DATA__;
+const $=s=>document.querySelector(s),canvas=$('canvas'),ctx=canvas.getContext('2d'),stats=$('#stats'),playBtn=$('#playBtn'),nextBtn=$('#nextBtn'),seek=$('#seek'),episode=$('#episode'),speed=$('#speed');
+let k=0,frames,idx=0,playing=true,loop=true,tracking=true,angle=.43,elev=.24,zoom=1,X=0,Y=0,dirty=true,elapsed=0,prior=performance.now();
+const names=['1A　보행','1B　점프','2A　리시브','2B　서브'];
+for(let v of [.1,.25,.5,1,2])speed.add(new Option(v+'×',v));
+names.forEach((name,i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>pick(i);$('nav').insertBefore(b,episode)});
+function pick(i){
+ k=i;document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('on',i===j));
+ episode.replaceChildren();
+ for(let j=0;j<3;j++)episode.add(new Option('실험 '+(j+1)+(i?'':[' · 목표 추적',' · 걷기 → 달리기 → 좌회전 → 정지',' · 걷기 → 달리기 → 우회전 → 정지'][j]),j))
+ $('#file').textContent=data[i][0]+'　/　'+data[i][1];
+ speed.value=k===2?.1:1;loadClip()
+}
+function loadClip(){
+ frames=data[k][2][+episode.value];seek.max=frames.length-1;idx=elapsed=0;
+ $('#note').textContent=['명령에 대한 실제 반응 · 완주 여부는 실험별로 다름','도약 기준 미달','0.14초 낙상 종료 · 기본 0.1배속','공 타격 실패'][k];
+ pause(false);view(.43);dirty=true
+}
+episode.onchange=loadClip;
+function pause(stop){playing=!stop;playBtn.textContent=stop?'재생':'일시정지'}
+playBtn.onclick=()=>{if(!playing&&idx===frames.length-1)idx=0;pause(playing);dirty=true};
+function go(i){pause(true);idx=Math.max(0,Math.min(frames.length-1,i));elapsed=0;dirty=true}
+seek.oninput=()=>go(+seek.value);$('#prev').onclick=()=>go(idx-1);nextBtn.onclick=()=>go(idx+1);
+$('#repeat').onclick=e=>e.target.classList.toggle('on',loop=!loop);
+function view(a){angle=a;elev=.24;zoom=1;tracking=true;$('#follow').classList.add('on');dirty=true}
+$('#front').onclick=()=>view(Math.PI/2);$('#side').onclick=()=>view(0);$('#back').onclick=()=>view(-Math.PI/2);$('#free').onclick=()=>view(.43);
+$('#wide').onclick=()=>{view(.22);tracking=false;X=Y=0;zoom=.16;elev=.63;$('#follow').classList.remove('on')};
+$('#follow').onclick=()=>{if(!tracking)view(angle);else tracking=false;$('#follow').classList.toggle('on',tracking)};
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{if(e.buttons){angle+=e.movementX*.01;elev=Math.max(.02,Math.min(1.4,elev+e.movementY*.006));dirty=true}};
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(3,Math.max(.13,zoom*Math.exp(-e.deltaY*.001)));dirty=true};
+function line(p,q,w,col){
+ if(Math.hypot(p[0]-q[0],p[1]-q[1])<.01){ctx.beginPath();ctx.arc(p[0],p[1],w/2,0,Math.PI*2);ctx.fillStyle=col;ctx.fill();return} ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.lineWidth=w;ctx.lineCap='round';ctx.strokeStyle=col;ctx.stroke()
+}
+function paint(){
+ const [f,v,z,flags]=frames[idx],root=f[0];
+ if(tracking){X=(root[0]+root[3])/2;Y=(root[1]+root[4])/2}
+ const S=zoom*[270,270,180,204][k],C=Math.cos(angle),D=Math.sin(angle),U=Math.sin(elev),V=Math.cos(elev);
+ function p(x,y,h){x-=X;y-=Y;let d=y*C-x*D;return [750+S*(x*C+y*D)-(tracking&&k===2?165:0),337+S*(([.96,.96,1.39,1.28][k]-h)*V-d*U),d*V-h*U]}
+ ctx.clearRect(0,0,1500,675);
+ const segment=(a,b,w,color)=>line(p(...a),p(...b),w,color);
+ ctx.beginPath();for(let pt of [[-9,-4.5],[9,-4.5],[9,4.5],[-9,4.5]])ctx.lineTo(...p(...pt,0).slice(0,2));ctx.fillStyle='#205060';ctx.fill();
+ for(let i=-18;i<=18;i++){segment([i,-18,0],[i,18,0],1.3,'#ffffff18');segment([-18,i,0],[18,i,0],1.3,'#ffffff18')}
+ for(let x of [-9,-3,0,3,9])segment([x,-4.5,0],[x,4.5,0],Math.max(2,S*.023),'#b8e5ec99');
+ for(let y of [-4.5,4.5])segment([-9,y,0],[9,y,0],Math.max(2,S*.023),'#b8e5ec99');
+ if(k>1||!tracking){
+ for(let y=-4.8;y<=4.81;y+=.12)segment([0,y,1.43],[0,y,2.43],1,'#b4d2eb55');
+ for(let h=1.43;h<2.43;h+=.1)segment([0,-4.8,h],[0,4.8,h],1,'#b4d2eb55');
+ for(let y of [-4.8,4.8])segment([0,y,0],[0,y,2.48],S*.07,'#6284a6');
+ segment([0,-4.8,2.43],[0,4.8,2.43],S*.035,'#dee9fa')
+ }
+ for(let r of f)line(p(r[0],r[1],0),p(r[3],r[4],0),S*r[6]*2,'#06112555');
+ const ball=i=>frames[i][0].find(q=>q[7]===3);
+ if(k>=2)for(let i=Math.max(1,idx-42);i<=idx;i++)line(p(...ball(i-1)),p(...ball(i)),4,'#ffd66aaf');
+ let shapes=f.map(q=>[p(...q),p(...q.slice(3)),q[6]*S,q[7]]);
+ shapes.sort((a,b)=>b[0][2]+b[1][2]-a[0][2]-a[1][2]);
+ for(let [a,b,r,h] of shapes){
+ line(a,b,r*2+2,'#08172c');
+ let dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy),u=L?dy/L:1,w=L?-dx/L:0;
+ let grad=L<.01?ctx.createRadialGradient(a[0]-r*.32,a[1]-r*.38,0,a[0],a[1],r):ctx.createLinearGradient(a[0]-r*u,a[1]-r*w,a[0]+r*u,a[1]+r*w);
+ grad.addColorStop(0,['#fff','#93ffe5','#9bcaff','#fff9be'][h]);grad.addColorStop(.45,['#d4e0ef','#3be2bc','#529cff','#ffce43'][h]);grad.addColorStop(1,['#647994','#147b77','#234ab0','#df771e'][h]);
+ line(a,b,r*2,grad)
+ }
+ ctx.font='bold 21px system-ui';ctx.fillStyle='#91ffe9';ctx.fillText('●  왼쪽',30,42);ctx.fillStyle='#95c6ff';ctx.fillText('●  오른쪽',145,42);
+ ctx.fillStyle='#fff';ctx.fillText('FRAME  '+(idx+1)+' / '+frames.length,1240,42);
+ seek.value=idx;$('#clock').textContent=((idx+1)/50).toFixed(2)+' / '+(frames.length/50).toFixed(2)+' s';
+ stats.innerHTML=[['수평 속도',v.toFixed(2)+' m/s'],['골반 높이',z.toFixed(2)+' m'],['접지',flags.includes('l')?(flags.includes('r')?'양발':'왼발'):flags.includes('r')?'오른발':'없음'],['공 접촉',k<2?'—':flags.includes('b')?'있음':'없음']].map(([a,b])=>'<span>'+a+'<strong>'+b+'</strong></span>').join('')
+}
+function tick(now){
+ if(playing){
+ elapsed+=Math.min(100,now-prior)*Number(speed.value);
+ if(elapsed>=20){idx+=Math.floor(elapsed/20);elapsed%=20;dirty=true;
+ if(idx>=frames.length){if(loop)idx%=frames.length;else go(frames.length-1)}}
+ }
+ prior=now;if(dirty){paint();dirty=false}requestAnimationFrame(tick)
+}
+pick(0);requestAnimationFrame(tick)
+</script></html>

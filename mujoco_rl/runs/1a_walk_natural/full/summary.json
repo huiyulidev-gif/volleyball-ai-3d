@@ -1,0 +1,99 @@
+{
+  "requested_steps": 25000000,
+  "actual_steps": 25067520,
+  "initial_reward": 4372.30078125,
+  "best_reward": 7285.994140625,
+  "best_steps": 25067520,
+  "seconds": 480.52727454699993,
+  "passed": true,
+  "initial_cpu": {
+    "episodes": 20,
+    "survival": 0.65,
+    "seconds": 9.972999999999999,
+    "errors": [
+      0.14204619598606155,
+      0.10770418335628688,
+      0.35937864334549885
+    ],
+    "reward": 5091.424393620898,
+    "trial_seconds": [
+      12.0,
+      12.0,
+      3.18,
+      12.0,
+      12.0,
+      7.9,
+      12.0,
+      12.0,
+      12.0,
+      3.34,
+      2.96,
+      12.0,
+      12.0,
+      12.0,
+      7.86,
+      7.04,
+      12.0,
+      11.18,
+      12.0,
+      12.0
+    ],
+    "mean_displacement_m": 5.999982520792252,
+    "mean_dist_m": 6.996294376288679,
+    "distance_pass": true,
+    "fast_forward_samples": 318,
+    "fast_forward_mean_vx": 1.6242245935730895,
+    "mean_abs_vx": 0.6843435096274122,
+    "ankle_limiter_active": 7.520304823022159e-05,
+    "torque_saturation": {
+      "hip": 0.0,
+      "knee": 0.0,
+      "ankle": 0.0
+    }
+  },
+  "best_cpu": {
+    "episodes": 20,
+    "survival": 1.0,
+    "seconds": 12.0,
+    "errors": [
+      0.09707392411846498,
+      0.07794787004981754,
+      0.24989552417865965
+    ],
+    "reward": 7466.965823173523,
+    "trial_seconds": [
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0
+    ],
+    "mean_displacement_m": 7.294987262363991,
+    "mean_dist_m": 8.568413428237614,
+    "distance_pass": true,
+    "fast_forward_samples": 713,
+    "fast_forward_mean_vx": 1.366735190704021,
+    "mean_abs_vx": 0.7002299612204609,
+    "ankle_limiter_active": 0.0,
+    "torque_saturation": {
+      "hip": 0.0,
+      "knee": 0.0,
+      "ankle": 0.0
+    }
+  }
+}

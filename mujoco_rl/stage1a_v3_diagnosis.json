@@ -1,0 +1,444 @@
+{
+  "stop": {
+    "trials": 5,
+    "falls": []
+  },
+  "forward": {
+    "trials": 5,
+    "falls": [
+      {
+        "seconds": 3.66,
+        "samples": 100,
+        "support_samples": [
+          34,
+          8,
+          28,
+          30
+        ],
+        "saturation": [
+          0.385,
+          0.425
+        ],
+        "tilt_mean_deg": [
+          28.42784961890934,
+          8.14295901996805
+        ],
+        "tilt_peak_deg": [
+          65.33695751596396,
+          20.021419611761928
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 1.74,
+        "samples": 100,
+        "support_samples": [
+          21,
+          4,
+          33,
+          42
+        ],
+        "saturation": [
+          0.21,
+          0.355
+        ],
+        "tilt_mean_deg": [
+          31.340524167031013,
+          4.6990019548645385
+        ],
+        "tilt_peak_deg": [
+          51.060813601020456,
+          9.5203976518873
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 2.18,
+        "samples": 100,
+        "support_samples": [
+          45,
+          17,
+          6,
+          32
+        ],
+        "saturation": [
+          0.34,
+          0.45
+        ],
+        "tilt_mean_deg": [
+          27.661198983748058,
+          2.642561816114512
+        ],
+        "tilt_peak_deg": [
+          45.53546230261317,
+          4.542188672526778
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 1.58,
+        "samples": 100,
+        "support_samples": [
+          43,
+          13,
+          13,
+          31
+        ],
+        "saturation": [
+          0.365,
+          0.595
+        ],
+        "tilt_mean_deg": [
+          33.065102275428416,
+          6.435651863121628
+        ],
+        "tilt_peak_deg": [
+          51.05857504576537,
+          11.935583998899668
+        ],
+        "after_switch": false
+      }
+    ]
+  },
+  "backward": {
+    "trials": 5,
+    "falls": [
+      {
+        "seconds": 1.9,
+        "samples": 100,
+        "support_samples": [
+          10,
+          0,
+          18,
+          72
+        ],
+        "saturation": [
+          0.09,
+          0.11
+        ],
+        "tilt_mean_deg": [
+          31.96676135239824,
+          17.940401775652948
+        ],
+        "tilt_peak_deg": [
+          62.92797061561023,
+          26.52242614540549
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 1.62,
+        "samples": 100,
+        "support_samples": [
+          9,
+          0,
+          23,
+          68
+        ],
+        "saturation": [
+          0.13,
+          0.12
+        ],
+        "tilt_mean_deg": [
+          33.72773452883277,
+          17.316309441377133
+        ],
+        "tilt_peak_deg": [
+          65.69236815658707,
+          21.046281904296112
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 1.44,
+        "samples": 100,
+        "support_samples": [
+          17,
+          1,
+          16,
+          66
+        ],
+        "saturation": [
+          0.185,
+          0.175
+        ],
+        "tilt_mean_deg": [
+          34.14558446743094,
+          14.045546355394812
+        ],
+        "tilt_peak_deg": [
+          64.2533856193526,
+          17.94624672027214
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 1.72,
+        "samples": 100,
+        "support_samples": [
+          6,
+          0,
+          22,
+          72
+        ],
+        "saturation": [
+          0.075,
+          0.045
+        ],
+        "tilt_mean_deg": [
+          32.16151383555946,
+          20.16547166868868
+        ],
+        "tilt_peak_deg": [
+          62.16574910881242,
+          25.618515899662956
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 1.5,
+        "samples": 100,
+        "support_samples": [
+          2,
+          0,
+          30,
+          68
+        ],
+        "saturation": [
+          0.125,
+          0.115
+        ],
+        "tilt_mean_deg": [
+          33.55098286780105,
+          15.43309494452348
+        ],
+        "tilt_peak_deg": [
+          62.71294172104296,
+          19.825551058242404
+        ],
+        "after_switch": false
+      }
+    ]
+  },
+  "lateral": {
+    "trials": 5,
+    "falls": [
+      {
+        "seconds": 2.64,
+        "samples": 100,
+        "support_samples": [
+          15,
+          59,
+          0,
+          26
+        ],
+        "saturation": [
+          0.365,
+          0.54
+        ],
+        "tilt_mean_deg": [
+          4.343382591429632,
+          22.502569333962438
+        ],
+        "tilt_peak_deg": [
+          9.558482713718874,
+          63.26127151775036
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 2.0,
+        "samples": 100,
+        "support_samples": [
+          1,
+          81,
+          1,
+          17
+        ],
+        "saturation": [
+          0.395,
+          0.46
+        ],
+        "tilt_mean_deg": [
+          26.18745286902219,
+          22.711662572463787
+        ],
+        "tilt_peak_deg": [
+          35.29247686125074,
+          61.88735404719505
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 2.66,
+        "samples": 100,
+        "support_samples": [
+          17,
+          3,
+          68,
+          12
+        ],
+        "saturation": [
+          0.4,
+          0.47
+        ],
+        "tilt_mean_deg": [
+          17.189096257438123,
+          15.496464058639672
+        ],
+        "tilt_peak_deg": [
+          32.0029101487438,
+          44.74752333568162
+        ],
+        "after_switch": false
+      },
+      {
+        "seconds": 1.94,
+        "samples": 100,
+        "support_samples": [
+          1,
+          91,
+          0,
+          8
+        ],
+        "saturation": [
+          0.37,
+          0.46
+        ],
+        "tilt_mean_deg": [
+          29.630915155851348,
+          22.30137782348197
+        ],
+        "tilt_peak_deg": [
+          36.734672667315685,
+          61.763722460384855
+        ],
+        "after_switch": false
+      }
+    ]
+  },
+  "turn": {
+    "trials": 5,
+    "falls": []
+  },
+  "switch": {
+    "trials": 5,
+    "falls": [
+      {
+        "seconds": 5.1,
+        "samples": 100,
+        "support_samples": [
+          7,
+          70,
+          1,
+          22
+        ],
+        "saturation": [
+          0.415,
+          0.43
+        ],
+        "tilt_mean_deg": [
+          31.72191396868491,
+          20.46573777148374
+        ],
+        "tilt_peak_deg": [
+          51.99746131408519,
+          37.479612633586825
+        ],
+        "after_switch": true
+      },
+      {
+        "seconds": 4.12,
+        "samples": 100,
+        "support_samples": [
+          33,
+          9,
+          1,
+          57
+        ],
+        "saturation": [
+          0.265,
+          0.27
+        ],
+        "tilt_mean_deg": [
+          24.9592426591869,
+          22.083008913489024
+        ],
+        "tilt_peak_deg": [
+          46.63697325883839,
+          49.35457973205605
+        ],
+        "after_switch": true
+      },
+      {
+        "seconds": 5.06,
+        "samples": 100,
+        "support_samples": [
+          1,
+          87,
+          0,
+          12
+        ],
+        "saturation": [
+          0.36,
+          0.445
+        ],
+        "tilt_mean_deg": [
+          32.905754113037545,
+          19.414202977292806
+        ],
+        "tilt_peak_deg": [
+          48.024299402159016,
+          35.346879887973024
+        ],
+        "after_switch": true
+      },
+      {
+        "seconds": 5.14,
+        "samples": 100,
+        "support_samples": [
+          5,
+          0,
+          72,
+          23
+        ],
+        "saturation": [
+          0.395,
+          0.475
+        ],
+        "tilt_mean_deg": [
+          31.738048141133476,
+          19.432907345281272
+        ],
+        "tilt_peak_deg": [
+          47.3016171525452,
+          51.14817398972497
+        ],
+        "after_switch": true
+      },
+      {
+        "seconds": 5.02,
+        "samples": 100,
+        "support_samples": [
+          7,
+          81,
+          0,
+          12
+        ],
+        "saturation": [
+          0.37,
+          0.5
+        ],
+        "tilt_mean_deg": [
+          39.231609179379475,
+          27.980371306417688
+        ],
+        "tilt_peak_deg": [
+          54.86553401301942,
+          48.35748100924044
+        ],
+        "after_switch": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "candidate": "step_015237120.pkl",
+  "trials": {
+    "stage2a_receive.pkl": {
+      "episodes": 20,
+      "contact_ms": 24.75,
+      "max_contact_ms": 45.0,
+      "release_vz": -0.5547193429412063,
+      "upward_rate": 0.1,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 0.0,
+      "survival_rate": 0.85
+    },
+    "step_002539520.pkl": {
+      "episodes": 20,
+      "contact_ms": 21.75,
+      "max_contact_ms": 30.0,
+      "release_vz": 7.307323454529337,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 0.95,
+      "survival_rate": 0.2
+    },
+    "step_005079040.pkl": {
+      "episodes": 20,
+      "contact_ms": 19.0,
+      "max_contact_ms": 25.0,
+      "release_vz": 8.290304527251724,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 1.0,
+      "survival_rate": 0.7
+    },
+    "step_007618560.pkl": {
+      "episodes": 20,
+      "contact_ms": 18.75,
+      "max_contact_ms": 20.0,
+      "release_vz": 8.804556092670538,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 1.0,
+      "survival_rate": 0.3
+    },
+    "step_010158080.pkl": {
+      "episodes": 20,
+      "contact_ms": 18.5,
+      "max_contact_ms": 25.0,
+      "release_vz": 8.603205475784167,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 1.0,
+      "survival_rate": 0.85
+    },
+    "step_012697600.pkl": {
+      "episodes": 20,
+      "contact_ms": 18.25,
+      "max_contact_ms": 20.0,
+      "release_vz": 7.992095476733352,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 1.0,
+      "survival_rate": 0.95
+    },
+    "step_015237120.pkl": {
+      "episodes": 20,
+      "contact_ms": 18.25,
+      "max_contact_ms": 20.0,
+      "release_vz": 8.490314306660384,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 1.0,
+      "survival_rate": 1.0
+    }
+  },
+  "metrics": {
+    "episodes": 20,
+    "contact_ms": 18.25,
+    "max_contact_ms": 20.0,
+    "release_vz": 8.490314306660384,
+    "upward_rate": 1.0,
+    "contact_rate": 1.0,
+    "valid_receive_rate": 1.0,
+    "survival_rate": 1.0
+  },
+  "holdout": {
+    "episodes": 20,
+    "contact_ms": 18.25,
+    "max_contact_ms": 20.0,
+    "release_vz": 8.480276821000903,
+    "upward_rate": 1.0,
+    "contact_rate": 1.0,
+    "valid_receive_rate": 0.95,
+    "survival_rate": 0.7
+  },
+  "published": true
+}

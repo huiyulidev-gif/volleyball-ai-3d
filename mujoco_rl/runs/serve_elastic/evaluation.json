@@ -1,0 +1,69 @@
+{
+  "candidate": "step_002539520.pkl",
+  "trials": {
+    "stage2b_serve.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.9,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 15.59734948699654
+    },
+    "step_002539520.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.5,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 14.861208112814358
+    },
+    "step_005079040.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.15,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 13.655511551418908
+    },
+    "step_007618560.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.45,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 14.035140483753414
+    },
+    "step_010158080.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.2,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 12.913043046251243
+    },
+    "step_012697600.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.2,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 12.918778874614437
+    },
+    "step_015237120.pkl": {
+      "episodes": 20,
+      "contact_rate": 1.0,
+      "net_cross_rate": 0.35,
+      "inbounds_rate": 0.0,
+      "mean_ball_speed_mps": 12.482636095189113
+    }
+  },
+  "metrics": {
+    "episodes": 20,
+    "contact_rate": 1.0,
+    "net_cross_rate": 0.5,
+    "inbounds_rate": 0.0,
+    "mean_ball_speed_mps": 14.861208112814358
+  },
+  "holdout": {
+    "episodes": 20,
+    "contact_rate": 1.0,
+    "net_cross_rate": 0.5,
+    "inbounds_rate": 0.0,
+    "mean_ball_speed_mps": 14.817700534510038
+  },
+  "published": false
+}

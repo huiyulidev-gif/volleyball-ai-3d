@@ -1,0 +1,23 @@
+{
+  "primary": {
+    "episodes": 20,
+    "upward_rate": 1.0,
+    "contact_rate": 1.0,
+    "valid_receive_rate": 0.95,
+    "survival_rate": 0.9
+  },
+  "holdout": {
+    "episodes": 20,
+    "upward_rate": 0.95,
+    "contact_rate": 1.0,
+    "valid_receive_rate": 0.95,
+    "survival_rate": 0.85
+  },
+  "wide": {
+    "episodes": 20,
+    "upward_rate": 0.15,
+    "contact_rate": 0.25,
+    "valid_receive_rate": 0.1,
+    "survival_rate": 0.25
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "selected": "step_016793600.pkl",
+  "promoted": true,
+  "metrics": {
+    "episodes": 20,
+    "upward_rate": 1.0,
+    "contact_rate": 1.0,
+    "valid_receive_rate": 0.95,
+    "survival_rate": 0.9
+  },
+  "trials": {
+    "previous.pkl": {
+      "episodes": 20,
+      "upward_rate": 0.95,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 0.0,
+      "survival_rate": 1.0
+    },
+    "step_003358720.pkl": {
+      "episodes": 20,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 0.0,
+      "survival_rate": 0.0
+    },
+    "step_006717440.pkl": {
+      "episodes": 20,
+      "upward_rate": 0.95,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 0.6,
+      "survival_rate": 0.2
+    },
+    "step_010076160.pkl": {
+      "episodes": 20,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 0.7,
+      "survival_rate": 0.9
+    },
+    "step_013434880.pkl": {
+      "episodes": 20,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 0.9,
+      "survival_rate": 0.85
+    },
+    "step_016793600.pkl": {
+      "episodes": 20,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 0.95,
+      "survival_rate": 0.9
+    },
+    "step_020152320.pkl": {
+      "episodes": 20,
+      "upward_rate": 1.0,
+      "contact_rate": 1.0,
+      "valid_receive_rate": 0.9,
+      "survival_rate": 1.0
+    }
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "requested_steps": 45000000,
+  "actual_steps": 45219840,
+  "initial_reward": 1290.740478515625,
+  "best_reward": 7511.0283203125,
+  "best_steps": 45219840,
+  "seconds": 661.801298764,
+  "passed": true,
+  "initial_cpu": {
+    "episodes": 20,
+    "survival": 0.0,
+    "seconds": 2.227,
+    "errors": [
+      0.30573902329507846,
+      0.1538350810273939,
+      0.7690198719423492
+    ],
+    "reward": 1092.2835407093166,
+    "trial_seconds": [
+      1.7,
+      1.86,
+      1.82,
+      6.5200000000000005,
+      1.68,
+      1.8,
+      1.74,
+      1.78,
+      1.7,
+      1.68,
+      1.72,
+      6.12,
+      1.94,
+      1.96,
+      1.76,
+      1.74,
+      1.68,
+      1.7,
+      1.86,
+      1.78
+    ],
+    "mean_displacement_m": 1.0792737418292597,
+    "mean_dist_m": 1.1817867978766003,
+    "distance_pass": false,
+    "fast_forward_samples": 52,
+    "fast_forward_mean_vx": 1.27467166460755,
+    "mean_abs_vx": 0.5595931466384528,
+    "ankle_limiter_active": 0.0,
+    "torque_saturation": {
+      "hip": 0.0,
+      "knee": 0.0,
+      "ankle": 0.0
+    }
+  },
+  "best_cpu": {
+    "episodes": 20,
+    "survival": 1.0,
+    "seconds": 12.0,
+    "errors": [
+      0.11095225344226856,
+      0.08340898039564293,
+      0.261115353440279
+    ],
+    "reward": 7660.813549935818,
+    "trial_seconds": [
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0,
+      12.0
+    ],
+    "mean_displacement_m": 7.230991801160391,
+    "mean_dist_m": 8.736178916166994,
+    "distance_pass": true,
+    "fast_forward_samples": 713,
+    "fast_forward_mean_vx": 1.425087976050218,
+    "mean_abs_vx": 0.7107221482368274,
+    "ankle_limiter_active": 0.0,
+    "torque_saturation": {
+      "hip": 0.0,
+      "knee": 0.0,
+      "ankle": 0.0
+    }
+  }
+}

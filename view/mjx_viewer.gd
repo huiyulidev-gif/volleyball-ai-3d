@@ -5,18 +5,20 @@ class_name MjxViewer
 
 const ROBOT_PLAYER_SCENE := preload("res://view/RobotPlayer.tscn")
 const UDP_PORT := 4242
-const UDP_HOST := "127.0.0.1"
+const UDP_HOST := "*"
 
 enum CameraMode {
 	SIDELINE = 0,
 	ENDLINE = 1,
 	TOP_VIEW = 2,
+	FOLLOW = 3,
 }
 
 const CAMERA_NAMES := {
 	CameraMode.SIDELINE: "Sideline",
 	CameraMode.ENDLINE: "Endline",
 	CameraMode.TOP_VIEW: "TopView",
+	CameraMode.FOLLOW: "Follow",
 }
 
 const SKELETON_EDGES := [
@@ -56,6 +58,17 @@ var _debug_line_mat := StandardMaterial3D.new()
 var _joint_sphere_mesh := SphereMesh.new()
 
 var _camera_mode: CameraMode = CameraMode.SIDELINE
+var _focus_target := Vector3.ZERO
+var _single := false
+var _manual := false
+var _snap := true
+var _yaw := 0.0
+var _pitch := 0.21
+var _distance := 4.0
+var _silence := 0.0
+var _warned := false
+var _received := false
+var _next_focus_log := 0
 var _cam_focus: Vector3 = Vector3.ZERO
 var _last_packet: Dictionary = {}
 var _rx_count_window: int = 0
@@ -68,6 +81,7 @@ var _last_mode: String = "waiting"
 func _ready() -> void:
 	_init_net_material()
 	_init_debug_draw()
+	_camera.make_current()
 	_init_udp()
 
 
@@ -121,14 +135,36 @@ func _init_debug_draw() -> void:
 	_joint_sphere_mesh.material = jmat
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		_camera_mode = CameraMode.FOLLOW
+		_manual = true
+		_yaw -= event.relative.x * 0.006
+		_pitch = clampf(_pitch + event.relative.y * 0.006, -0.12, 1.35)
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			_camera_mode = CameraMode.FOLLOW
+			_manual = true
+			_distance = clampf(_distance * (0.88 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88), 1.6, 26.0)
+		return
 	if not (event is InputEventKey):
 		return
 	var ke := event as InputEventKey
 	if not ke.pressed or ke.echo:
 		return
 
+	if ke.keycode in [KEY_1, KEY_2, KEY_3]:
+		_manual = true
 	match ke.keycode:
+		KEY_F:
+			_manual = false
+			_camera_mode = CameraMode.FOLLOW if _single else CameraMode.SIDELINE
+			_yaw = 0.0
+			_pitch = 0.21
+			_distance = 4.0
+			_snap = true
+			_update_camera(0.0)
 		KEY_1:
 			_camera_mode = CameraMode.SIDELINE
 		KEY_2:
@@ -147,7 +183,7 @@ func _process(delta: float) -> void:
 	while _udp.get_available_packet_count() > 0:
 		var raw := _udp.get_packet().get_string_from_utf8()
 		var parsed: Variant = JSON.parse_string(raw)
-		if parsed is Dictionary:
+		if parsed is Dictionary and parsed.get("players") is Array:
 			newest_packet = parsed as Dictionary
 			_rx_count_window += 1
 
@@ -160,6 +196,10 @@ func _process(delta: float) -> void:
 		_last_packet = newest_packet
 		_apply_packet(_last_packet)
 
+	_silence += delta
+	if _silence > (5.0 if _received else 20.0) and not _warned:
+		_warned = true
+		printerr("[MjxViewer] No player packets on UDP 4242 for %.1f seconds" % _silence)
 	_update_camera(delta)
 	_update_hud()
 
@@ -206,14 +246,17 @@ func _apply_packet(pkt: Dictionary) -> void:
 	var focus_count := 0
 
 	_imm_mesh.clear_surfaces()
-	if show_debug_skeleton and not players.is_empty():
-		_imm_mesh.surface_begin(Mesh.PRIMITIVE_LINES, _debug_line_mat)
+	var drawing := false
 
 	var joint_idx := 0
 	for p_var in players:
 		if not (p_var is Dictionary):
 			continue
 		var p: Dictionary = p_var
+		if not (p.get("root_pos") is Array) or p["root_pos"].size() < 3:
+			continue
+		if not (p.get("root_quat", []) is Array) or not (p.get("key_points", {}) is Dictionary):
+			continue
 		var pid := int(p.get("id", 0))
 		var team := clampi(int(p.get("team", 0)), 0, 1)
 		seen_ids[pid] = true
@@ -229,13 +272,16 @@ func _apply_packet(pkt: Dictionary) -> void:
 			if kp_raw[k] is Array:
 				kp_godot[k] = _mj_pos_to_godot(kp_raw[k])
 
-		node.call("apply_mjx_pose", root_pos, root_quat, kp_godot)
-		focus_sum += Vector3(root_pos.x, 1.0, root_pos.z)
+		_align_player(node, root_pos, root_quat, kp_godot, p.get("feet", {}))
+		focus_sum += root_pos
 		focus_count += 1
 
 		if show_debug_skeleton:
 			for edge in SKELETON_EDGES:
 				if kp_godot.has(edge[0]) and kp_godot.has(edge[1]):
+					if not drawing:
+						_imm_mesh.surface_begin(Mesh.PRIMITIVE_LINES, _debug_line_mat)
+						drawing = true
 					_imm_mesh.surface_add_vertex(kp_godot[edge[0]])
 					_imm_mesh.surface_add_vertex(kp_godot[edge[1]])
 			for k in kp_godot.keys():
@@ -244,7 +290,7 @@ func _apply_packet(pkt: Dictionary) -> void:
 				jm.global_position = kp_godot[k]
 				joint_idx += 1
 
-	if show_debug_skeleton and not players.is_empty():
+	if drawing:
 		_imm_mesh.surface_end()
 
 	for i in range(joint_idx, _joint_pool.size()):
@@ -255,7 +301,125 @@ func _apply_packet(pkt: Dictionary) -> void:
 			(_player_nodes[pid] as Node3D).visible = false
 
 	if focus_count > 0:
-		_cam_focus = _cam_focus.lerp(focus_sum / float(focus_count), 0.25)
+		if not _received or _warned or _last_step == 0 or _silence > 0.5:
+			print("[MjxViewer] Received UDP step=%d players=%d" % [_last_step, focus_count])
+		_silence = 0.0
+		_warned = false
+		var next_focus := focus_sum / float(focus_count)
+		if _single != (focus_count == 1) or not _received or next_focus.distance_to(_focus_target) > 3.0:
+			_snap = true
+		_single = focus_count == 1
+		if not _manual:
+			_camera_mode = CameraMode.FOLLOW if _single else CameraMode.SIDELINE
+		_focus_target = next_focus
+		_received = true
+
+
+# Xbot is authored in centimetres. Measure its actual skinned rest mesh once.
+var _body_scale := 1.0
+var _sole_clouds: Dictionary = {}
+
+func _measure_xbot(rig: Skeleton3D) -> void:
+	var hips := rig.to_global(rig.get_bone_global_rest(rig.find_bone("mixamorig_Hips")).origin)
+	var bottom := INF
+	var samples := {"l": PackedVector3Array(), "r": PackedVector3Array()}
+	for child in rig.get_children():
+		if not child is MeshInstance3D:
+			continue
+		var model := child as MeshInstance3D
+		for surface in model.mesh.get_surface_count():
+			var arrays := model.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			var count := int(bones.size() / vertices.size())
+			var binds: Array[Transform3D] = []
+			for b in model.skin.get_bind_count():
+				var idx := model.skin.get_bind_bone(b)
+				if idx < 0:
+					idx = rig.find_bone(model.skin.get_bind_name(b))
+				binds.append(rig.global_transform * rig.get_bone_global_rest(idx) * model.skin.get_bind_pose(b))
+			for i in vertices.size():
+				var v := vertices[i]
+				if model.to_global(v).y > hips.y - 0.80:
+					continue
+				var world := Vector3.ZERO
+				for j in count:
+					var ix := i * count + j
+					world += (binds[bones[ix]] * v) * weights[ix]
+				bottom = minf(bottom, world.y)
+				if world.y < hips.y - 0.86:
+					var side := "l" if world.x > hips.x else "r"
+					samples[side].append(world)
+	_body_scale = 0.98 / (hips.y - bottom)
+	for side in samples:
+		var prefix := "mixamorig_Left" if side == "l" else "mixamorig_Right"
+		var ankle := rig.to_global(rig.get_bone_global_rest(rig.find_bone(prefix + "Foot")).origin)
+		var cloud := PackedVector3Array()
+		for pt in samples[side]:
+			cloud.append((pt - ankle) * _body_scale)
+		_sole_clouds[side] = cloud
+	print("[MjxViewer] Xbot hips to sole %.5f m, scale %.5f" % [hips.y-bottom, _body_scale])
+
+
+func _align_player(node: Node3D, root_pos: Vector3, quat: Quaternion, kp: Dictionary, feet: Dictionary) -> void:
+	var rig := node.get_node("Xbot/Armature/Skeleton3D") as Skeleton3D
+	if _sole_clouds.is_empty():
+		_measure_xbot(rig)
+	var model := node.get_node("Xbot") as Node3D
+	model.scale = Vector3.ONE * _body_scale
+	var targets := kp.duplicate()
+	for side in ["l", "r"]:
+		if feet.has(side):
+			targets[side+"_foot"] = _mj_pos_to_godot(feet[side]["ankle"])
+	node.call("apply_mjx_pose", root_pos, quat, targets)
+	if not kp.has("pelvis"):
+		return
+	var hip_id := rig.find_bone("mixamorig_Hips")
+	node.global_position += kp["pelvis"] - rig.to_global(rig.get_bone_global_pose(hip_id).origin)
+	var inv := rig.global_transform.affine_inverse()
+	for side in ["l", "r"]:
+		var key: String = side + "_foot"
+		if not kp.has(key) or not kp.has(side+"_hip") or not kp.has(side+"_knee"):
+			continue
+		var prefix := "mixamorig_Left" if side == "l" else "mixamorig_Right"
+		var foot_id := rig.find_bone(prefix + "Foot")
+		var foot := rig.get_bone_global_pose(foot_id)
+		var orient := node.global_basis.orthonormalized()
+		var base: Vector3 = kp[key]
+		var height := maxf(base.y - 0.05, 0.)
+		var ankle: Vector3 = base + Vector3.UP * .04 - orient.z * .025
+		if feet.has(side):
+			var packet: Dictionary = feet[side]
+			var forward := _mj_pos_to_godot(packet["forward"]).normalized()
+			var up := _mj_pos_to_godot(packet["up"]).normalized()
+			orient = Basis(up.cross(forward), up, forward).orthonormalized()
+			ankle = targets[key]
+			height = maxf(0., float(packet["bottom"]))
+		# Use the support point for the current pitch and roll, not a fixed ankle offset.
+		var support := INF
+		var vertical := orient.transposed() * Vector3.UP
+		var cloud: PackedVector3Array = _sole_clouds[side]
+		for pt in cloud:
+			support = minf(support, vertical.dot(pt))
+		ankle.y = height - support + 0.0001
+		base.y = height
+		kp[key] = base
+		# Retain the measured hip and knee centers, aiming each segment at its
+		# child. Foot orientation is independent of the calf during toe-off.
+		var endpoints := [kp[side+"_hip"], kp[side+"_knee"], ankle]
+		var ids := [rig.find_bone(prefix+"UpLeg"), rig.find_bone(prefix+"Leg"), foot_id]
+		for i in 2:
+			var bone := rig.get_bone_global_pose(ids[i])
+			var axis := (bone.basis * rig.get_bone_rest(ids[i+1]).origin).normalized()
+			var goal: Vector3 = (inv * endpoints[i+1] - inv * endpoints[i]).normalized()
+			if not goal.is_zero_approx():
+				bone.basis = Basis(Quaternion(axis, goal)) * bone.basis
+			bone.origin = inv * endpoints[i]
+			rig.set_bone_global_pose(ids[i], bone)
+		foot.basis = inv.basis.orthonormalized() * orient * rig.get_bone_global_rest(foot_id).basis
+		foot.origin = inv * ankle
+		rig.set_bone_global_pose(foot_id, foot)
 
 
 func _get_or_create_player(pid: int, team: int) -> Node3D:
@@ -281,6 +445,20 @@ func _get_joint_sphere(idx: int) -> MeshInstance3D:
 func _update_camera(delta: float) -> void:
 	if _camera == null:
 		return
+	var snap := _snap
+	_snap = false
+	_cam_focus = _focus_target if snap else _cam_focus.lerp(_focus_target, 1.0 - exp(-14.0 * delta))
+	if _camera_mode == CameraMode.FOLLOW:
+		var offset := Vector3(sin(_yaw) * cos(_pitch), sin(_pitch), cos(_yaw) * cos(_pitch))
+		_camera.global_position = _cam_focus + offset * _distance
+		_camera.look_at(_focus_target, Vector3.UP)
+		if snap or _last_step >= _next_focus_log:
+			_next_focus_log = _last_step + 120
+			var screen := _camera.unproject_position(_focus_target)
+			var center := get_viewport().get_visible_rect().get_center()
+			print("[MjxViewer] Focus step=%d root=%s center_error=%.2fpx visible=%s" % [
+				_last_step, _focus_target, screen.distance_to(center), _camera.is_position_in_frustum(_focus_target)])
+		return
 	var target_pos := Vector3.ZERO
 	var look_target := _cam_focus
 	var up_vec := Vector3.UP
@@ -297,7 +475,7 @@ func _update_camera(delta: float) -> void:
 			look_target = Vector3(_cam_focus.x, 0.0, _cam_focus.z)
 			up_vec = Vector3(0.0, 0.0, -1.0)
 
-	_camera.global_position = _camera.global_position.lerp(target_pos, clampf(delta * 6.0, 0.0, 1.0))
+	_camera.global_position = _camera.global_position.lerp(target_pos, 1.0 if snap else clampf(delta * 6.0, 0.0, 1.0))
 	_camera.look_at(look_target, up_vec)
 
 
@@ -308,5 +486,5 @@ func _update_hud() -> void:
 	_status_label.text = (
 		"MJX UDP :%d  |  Rx FPS: %.1f\n" +
 		"Mode: %s  |  Step: %d  |  Players: %d\n" +
-		"Debug[D]: %s  |  Cam[1/2/3]: %s"
+		"Debug[D]: %s  |  Cam[1/2/3]: %s  |  F: Focus  RMB: Orbit  Wheel: Zoom"
 	) % [UDP_PORT, _rx_fps, _last_mode, _last_step, n_players, dbg, cam_name]
