@@ -11,8 +11,9 @@ from functools import partial
 from pathlib import Path
 
 os.environ.pop("LD_LIBRARY_PATH", None)
-os.environ.update(XLA_PYTHON_CLIENT_PREALLOCATE="false", XLA_PYTHON_CLIENT_MEM_FRACTION="0.75",
-                  JAX_DEFAULT_MATMUL_PRECISION="highest")
+os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+os.environ.setdefault("XLA_PYTHON_CLIENT_MEM_FRACTION", "0.75")
+os.environ.setdefault("JAX_DEFAULT_MATMUL_PRECISION", "highest")
 
 import jax
 import jax.numpy as jp
@@ -20,7 +21,7 @@ from brax.training import distribution
 from brax.training.acme import running_statistics
 from brax.io import model as brax_model
 from brax.training.agents.ppo import networks, train
-from mujoco_playground import wrapper
+from amp.amp_discriminator import AMP
 
 from envs.locomotion_env import EPISODE_LENGTH, LocomotionEnv, NUM_ENVS, OBS_SIZE
 
@@ -96,7 +97,7 @@ class EarlyPass(Exception):
     pass
 
 
-def run_stage(env, phase, target, resume, initial=None, recover_legacy=False):
+def run_stage(env, phase, target, resume, initial=None, recover_legacy=False, num_envs=512):
     folder = RUN / phase
     folder.mkdir(parents=True, exist_ok=True)
     logfile = folder / "progress.jsonl"
@@ -151,7 +152,7 @@ def run_stage(env, phase, target, resume, initial=None, recover_legacy=False):
             row["cpu"] = cpu_measure(baseline)
         cpu = row["cpu"]
         early = False
-        if phase == "full" and RUN.name != "1a_walk_natural" and not RUN.name.startswith("1a_residual_walk") and cpu["mean_dist_m"] >= 3. and step and (cpu["survival"] >= .95 and cpu["seconds"] >= 11.5
+        if phase == "full" and RUN.name not in ("1a_walk_natural", "1a_amp_footwork_test") and not RUN.name.startswith("1a_residual_walk") and cpu["mean_dist_m"] >= 3. and step and (cpu["survival"] >= .95 and cpu["seconds"] >= 11.5
                                            and cpu["errors"][0] <= .30 and cpu["errors"][1] <= .20):
             row["navigation"] = cpu_measure(folder / row["checkpoint"], navigate=True)
             early = row["navigation"]["reach_rate"] >= .85
@@ -171,9 +172,9 @@ def run_stage(env, phase, target, resume, initial=None, recover_legacy=False):
     if offset < target:
         try:
             train.train(
-            environment=env, eval_env=LocomotionEnv(), num_timesteps=target - offset, num_envs=NUM_ENVS, num_eval_envs=64,
+            environment=env, eval_env=LocomotionEnv(), num_timesteps=target - offset, num_envs=num_envs, num_eval_envs=64,
             episode_length=EPISODE_LENGTH, action_repeat=1, num_evals=5 if phase == "smoke" else (4 if RUN.name == "1a_residual_walk" else 7 if RUN.name in ("1a_residual_walk_v2", "1a_walk_natural") else 12),
-            wrap_env_fn=partial(wrapper.wrap_for_brax_training, full_reset=True),
+            wrap_env_fn=partial(AMP, skill="walk"),
             learning_rate=1.1e-4, entropy_cost=.0015, discounting=.99, gae_lambda=.95,
             learning_rate_schedule="ADAPTIVE_KL", desired_kl=.008,
             learning_rate_schedule_min_lr=2e-5, learning_rate_schedule_max_lr=1.1e-4,
@@ -221,13 +222,14 @@ def main():
     parser.add_argument("--skip-smoke", action="store_true")
     parser.add_argument("--run-name", type=str, default="stage1a_v4")
     parser.add_argument("--steps", type=int, default=45_000_000)
+    parser.add_argument("--num-envs", type=int, default=512)
     parser.add_argument("--alive-weight", type=float, default=1.75)
     parser.add_argument("--fall-penalty", type=float, default=50.0)
-    parser.add_argument("--ankle-scale", type=float, default=.43)
+    parser.add_argument("--ankle-scale", type=float, default=1.0)
     parser.add_argument("--tracking-scale", type=float, default=1.0)
     parser.add_argument("--init-checkpoint", type=Path, default=ROOT / "checkpoints" / "stage1a_v2.pkl")
     args = parser.parse_args()
-    RUN = (ROOT / "runs" if args.run_name == "1a_walk_natural" or args.run_name.startswith("1a_residual_walk") else Path.home() / "mjx_runs") / args.run_name
+    RUN = (ROOT / "runs" if args.run_name in ("1a_walk_natural", "1a_amp_footwork_test") or args.run_name.startswith("1a_residual_walk") else Path.home() / "mjx_runs") / args.run_name
     RUN.mkdir(parents=True, exist_ok=True)
     if jax.default_backend() != "gpu":
         raise RuntimeError("Stage 1A requires CUDA")
@@ -241,7 +243,7 @@ def main():
     )
     init_params = fresh_start() if args.run_name == "1a_residual_walk" else brax_model.load_params(str(args.init_checkpoint))
     if args.skip_smoke:
-        best = run_stage(env, "full", args.steps, args.resume, init_params, args.recover_legacy)
+        best = run_stage(env, "full", args.steps, args.resume, init_params, args.recover_legacy, num_envs=args.num_envs)
     else:
         retry_start = None
         if args.retry_smoke:
@@ -259,10 +261,10 @@ def main():
             tracking_scale=args.tracking_scale,
         )
         smoke = run_stage(smoke_env, "smoke", 1_000_000, args.resume,
-                          retry_start if retry_start is not None else init_params)
-        best = run_stage(env, "full", args.steps, args.resume, brax_model.load_params(str(smoke)), args.recover_legacy)
+                          retry_start if retry_start is not None else init_params, num_envs=args.num_envs)
+        best = run_stage(env, "full", args.steps, args.resume, brax_model.load_params(str(smoke)), args.recover_legacy, num_envs=args.num_envs)
     # v2 publication requires a separate paired navigation evaluation.
-    if best is None or RUN.name == "1a_residual_walk_v2":
+    if best is None or RUN.name in ("1a_residual_walk_v2", "1a_amp_footwork_test"):
         return
     temp = CHECKPOINT.with_suffix(".tmp")
     shutil.copyfile(best, temp)

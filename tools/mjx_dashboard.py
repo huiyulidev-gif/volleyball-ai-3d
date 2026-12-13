@@ -157,6 +157,8 @@ class MjxDashboard:
             ("[■ 강제종료 (KILL)]", self.kill_all, FG_RED),
             ("[📊 즉시 평가]", self.run_eval, FG_YELLOW),
             ("[🤖 Xbot 뷰어]", self.launch_viewer, FG_CYAN),
+            ("[▶ AMP 검증 (2A+1A)]", self.start_amp_verify, FG_GREEN),
+            ("[▶ AMP 장기 본학습 (1A→1B→2A)]", self.start_amp_long_train, FG_GREEN),
         ]
         viewer_row = tk.Frame(self.root, bg=BG, padx=10)
         viewer_row.pack(fill=tk.X, pady=(0, 8))
@@ -165,6 +167,7 @@ class MjxDashboard:
             ("[👀 점프 보기]", lambda: self.launch_viewer("jump"), FG_CYAN),
             ("[👀 리시브 보기]", lambda: self.launch_viewer("receive"), FG_CYAN),
             ("[👀 서브 보기]", lambda: self.launch_viewer("serve"), FG_CYAN),
+            ("[👀 모션 QA 보기]", lambda: self.launch_viewer("motion_qa"), FG_YELLOW),
             ("[■ 뷰어 닫기]", self.close_viewer, FG_RED),
         ]
         for frame, row_btns in ((btn_frame, buttons_row1), (btn_frame2, buttons_row2), (viewer_row, view_buttons)):
@@ -286,6 +289,14 @@ class MjxDashboard:
         self.run_idx, self.run_total = 1, 1
         self._launch_bg(self._wsl_python_cmd("mujoco_rl/eval_locomotion.py"), "eval_locomotion", is_sweep=False)
 
+    def start_amp_verify(self) -> None:
+        self.run_idx, self.run_total = 1, 2
+        self._launch_bg(self._wsl_python_cmd("mujoco_rl/run_amp_verify.py"), "amp_verify_2a_1a", is_sweep=True)
+
+    def start_amp_long_train(self) -> None:
+        self.run_idx, self.run_total = 1, 3
+        self._launch_bg(self._wsl_python_cmd("mujoco_rl/run_amp_long_train.py"), "amp_long_1a_1b_2a", is_sweep=True)
+
     def launch_viewer(self, skill="locomotion"):
         self._request_viewer(skill)
 
@@ -361,6 +372,9 @@ class MjxDashboard:
                         break
                 else:
                     raise RuntimeError("Godot UDP 4242 bind timeout")
+                if skill == "motion_qa":
+                    self._stream_motion_qa(viewer, received, cancel)
+                    return
                 self.append_log(f"[WSL] eval_{skill}.py --stream-udp · 모델 로딩 중\n")
                 bridge = self.bridge_proc = subprocess.Popen(
                     self._wsl_python_cmd("- " + skill), stdin=subprocess.PIPE,
@@ -417,6 +431,57 @@ class MjxDashboard:
                         return
                     udp.sendto(payload, addr)
 
+    def _stream_motion_qa(self, viewer, received, cancel) -> None:
+        import numpy as np
+
+        motions_dir = PROJECT_WIN / "assets" / "motions"
+        npz_files = sorted(motions_dir.rglob("*.npz"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if not npz_files:
+            self.append_log("[ERROR] assets/motions/ 에 .npz 파일이 없습니다.\n")
+            return
+        latest = npz_files[0]
+        data = np.load(latest, allow_pickle=True)
+        kp_names = (
+            "pelvis", "torso", "head",
+            "l_shoulder", "l_elbow", "l_hand",
+            "r_shoulder", "r_elbow", "r_hand",
+            "l_hip", "l_knee", "l_foot",
+            "r_hip", "r_knee", "r_foot",
+        )
+        root_pos = data["root_pos"]
+        root_quat = data["root_quat"]
+        key_points = data["key_points"]
+        fps = int(data["fps"]) if "fps" in data else 50
+        jump_cm = round(float((np.max(root_pos[:, 2]) - np.min(root_pos[:, 2])) * 100.0), 1)
+        frames = []
+        for t in range(root_pos.shape[0]):
+            kp_dict = {name: key_points[t, i].tolist() for i, name in enumerate(kp_names)}
+            player = {
+                "id": 0, "team": 0,
+                "root_pos": root_pos[t].tolist(),
+                "root_quat": root_quat[t].tolist(),
+                "key_points": kp_dict,
+            }
+            pkt = {
+                "step": t,
+                "mode": f"motion_qa:{latest.stem}",
+                "players": [player],
+                "ref_player": player,
+                "metrics": {"jump_cm": jump_cm, "foot_slip_mm": 0.0, "ball_target_err_m": 0.0},
+            }
+            frames.append(json.dumps(pkt, separators=(",", ":")).encode("utf-8"))
+        self.append_log(f"[VIEWER] motion_qa · {latest.relative_to(PROJECT_WIN)} ({len(frames)}프레임 @ {fps}Hz, R키 나란히/겹쳐보기)\n")
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            addr = ("127.0.0.1", 4242)
+            while not cancel.is_set() and viewer.poll() is None:
+                start = time.monotonic()
+                for index, payload in enumerate(frames):
+                    if cancel.wait(max(0., start + index / max(1, fps) - time.monotonic())) or viewer.poll() is not None:
+                        return
+                    udp.sendto(payload, addr)
+                if not received.is_set():
+                    received.wait(0.5)
+
     def kill_all(self) -> None:
         if self.proc is not None:
             try:
@@ -431,7 +496,7 @@ class MjxDashboard:
                 pass
             self.viewer_proc = None
         subprocess.run(
-            ["wsl", "-d", "Ubuntu-24.04", "--", "bash", "-c", "pkill -9 -f 'train_locomotion.py|run_v4_sweep.py|eval_locomotion.py|run_12h_marathon.py|train_jump.py|train_receive.py|train_serve.py|eval_jump.py|eval_receive.py|eval_serve.py' || true"],
+            ["wsl", "-d", "Ubuntu-24.04", "--", "bash", "-c", "pkill -9 -f 'train_locomotion.py|run_v4_sweep.py|eval_locomotion.py|run_12h_marathon.py|run_amp_long_train.py|run_amp_verify.py|train_jump.py|train_receive.py|train_serve.py|eval_jump.py|eval_receive.py|eval_serve.py' || true"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW,
         )
         self.is_running = False

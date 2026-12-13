@@ -106,16 +106,16 @@
     <position name="pd_r_elbow" joint="r_elbow" kp="50" kv="4" forcerange="-55 55"/>
     <position name="pd_l_hip_yaw" joint="l_hip_yaw" kp="130" kv="11" forcerange="-125 125"/>
     <position name="pd_l_hip_roll" joint="l_hip_roll" kp="155" kv="12" forcerange="-155 155"/>
-    <position name="pd_l_hip_pitch" joint="l_hip_pitch" kp="185" kv="14" forcerange="-180 180"/>
-    <position name="pd_l_knee" joint="l_knee" kp="215" kv="15" forcerange="-210 210"/>
-    <position name="pd_l_ankle_pitch" joint="l_ankle_pitch" kp="155" kv="10" forcerange="-155 155"/>
-    <position name="pd_l_ankle_roll" joint="l_ankle_roll" kp="135" kv="9" forcerange="-110 110"/>
+    <position name="pd_l_hip_pitch" joint="l_hip_pitch" kp="330" kv="11" forcerange="-220 220"/>
+    <position name="pd_l_knee" joint="l_knee" kp="350" kv="11" forcerange="-240 240"/>
+    <position name="pd_l_ankle_pitch" joint="l_ankle_pitch" kp="240" kv="9" forcerange="-190 190"/>
+    <position name="pd_l_ankle_roll" joint="l_ankle_roll" kp="152" kv="18" forcerange="-90 90"/>
     <position name="pd_r_hip_yaw" joint="r_hip_yaw" kp="130" kv="11" forcerange="-125 125"/>
     <position name="pd_r_hip_roll" joint="r_hip_roll" kp="155" kv="12" forcerange="-155 155"/>
-    <position name="pd_r_hip_pitch" joint="r_hip_pitch" kp="185" kv="14" forcerange="-180 180"/>
-    <position name="pd_r_knee" joint="r_knee" kp="215" kv="15" forcerange="-210 210"/>
-    <position name="pd_r_ankle_pitch" joint="r_ankle_pitch" kp="155" kv="10" forcerange="-155 155"/>
-    <position name="pd_r_ankle_roll" joint="r_ankle_roll" kp="135" kv="9" forcerange="-110 110"/>
+    <position name="pd_r_hip_pitch" joint="r_hip_pitch" kp="330" kv="11" forcerange="-220 220"/>
+    <position name="pd_r_knee" joint="r_knee" kp="350" kv="11" forcerange="-240 240"/>
+    <position name="pd_r_ankle_pitch" joint="r_ankle_pitch" kp="240" kv="9" forcerange="-190 190"/>
+    <position name="pd_r_ankle_roll" joint="r_ankle_roll" kp="152" kv="18" forcerange="-90 90"/>
   </actuator>
   <keyframe>
     <key name="home" qpos="0 0 .98 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/>

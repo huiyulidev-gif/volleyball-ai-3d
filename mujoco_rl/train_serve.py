@@ -6,8 +6,9 @@ from functools import partial
 from pathlib import Path
 
 os.environ.pop("LD_LIBRARY_PATH", None)
-os.environ.update(XLA_PYTHON_CLIENT_PREALLOCATE="false", XLA_PYTHON_CLIENT_MEM_FRACTION="0.75",
-                  JAX_DEFAULT_MATMUL_PRECISION="highest")
+os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+os.environ.setdefault("XLA_PYTHON_CLIENT_MEM_FRACTION", "0.75")
+os.environ.setdefault("JAX_DEFAULT_MATMUL_PRECISION", "highest")
 
 import jax
 from brax.io import model as brax_model
@@ -33,6 +34,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-name", type=str, default="stage2b_serve")
     parser.add_argument("--steps", type=int, default=30_000_000)
+    parser.add_argument("--num-envs", type=int, default=512)
     parser.add_argument("--power-weight", type=float, default=1.5)
     parser.add_argument("--inbounds-weight", type=float, default=40.0)
     args = parser.parse_args()
@@ -69,7 +71,7 @@ def main() -> None:
     restore = brax_model.load_params(str(initial)) if args.run_name == "serve_elastic" else None
     train.train(restore_params=restore,
         environment=env, eval_env=eval_env,
-        num_timesteps=args.steps, num_envs=NUM_ENVS, num_eval_envs=64,
+        num_timesteps=args.steps, num_envs=args.num_envs, num_eval_envs=64,
         episode_length=EPISODE_LENGTH, action_repeat=1, num_evals=11,
         wrap_env_fn=partial(wrapper.wrap_for_brax_training, full_reset=True),
         learning_rate=1.2e-4, entropy_cost=0.0015, discounting=0.99, gae_lambda=0.95,

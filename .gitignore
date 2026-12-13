@@ -5,6 +5,9 @@
 # Mixamo assets (proprietary / non-redistributable)
 assets/mixamo/
 
+# Mocap raw videos (large binary files)
+mocap_pipeline/raw_videos/
+
 # Python / RL
 __pycache__/
 *.py[cod]

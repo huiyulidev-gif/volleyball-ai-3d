@@ -1,6 +1,6 @@
 """Stage 2A: physical forearm volleyball receive toward setter target zone."""
 from pathlib import Path
-from envs.ball_contact import StrikeSurface, RECEIVE_X, RECEIVE_Y, RECEIVE_T
+from envs.ball_contact import StrikeSurface, RECEIVE_T
 from motions.motion_lib import RESIDUAL_SCALE, imitation, skill_pose
 
 import jax
@@ -17,7 +17,7 @@ SUBSTEPS = 4
 EPISODE_LENGTH = 200
 NUM_ENVS = 512
 OBS_SIZE = 87
-SETTER_TARGET = jp.array([-3.0, 0.0, 2.8])
+SETTER_TARGET = jp.array([-1.0, 1.0, 2.6])
 SITES = (
     "pelvis", "torso", "head", "l_shoulder", "l_elbow", "l_hand",
     "r_shoulder", "r_elbow", "r_hand", "l_hip", "l_knee", "l_foot",
@@ -25,12 +25,20 @@ SITES = (
 )
 
 
+def ideal_exit(position, xp=jp):
+    # Resolve the descending branch through the setter at 2.6 m.
+    vz = xp.sqrt(19.62 * xp.maximum(4.2 - position[2], 0.))
+    t = (vz + xp.sqrt(19.62 * (4.2 - 2.6))) / 9.81
+    return xp.stack(((-1. - position[0])/t, (1. - position[1])/t, vz))
+
+
 def _norm(x, axis=None):
     return jp.sqrt(jp.sum(x * x, axis=axis) + 1e-8)
 
 
 class ReceiveEnv(mjx_env.MjxEnv):
-    def __init__(self, contact_weight=8.0, target_weight=12.0, fall_penalty=50.0):
+    def __init__(self, contact_weight=8.0, target_weight=12.0, fall_penalty=50.0, offset=0, budget=60_000_000):
+        self.offset, self.budget = offset, budget
         super().__init__(config_dict.ConfigDict({"ctrl_dt": DT, "sim_dt": .005, "impl": "warp"}))
         self.contact_weight = float(contact_weight)
         self.target_weight = float(target_weight)
@@ -87,11 +95,26 @@ class ReceiveEnv(mjx_env.MjxEnv):
             info["previous"], ball_rel, ball_v_local * 0.2, target_rel * 0.25,
         ))
 
+    def radius(self, steps):
+        return .8 + jp.clip((self.offset + steps) / self.budget, 0., 1.)
+
+    def rescale_reset(self, qpos, qvel, xmat, info, done, steps):
+        # Auto-reset draws at radius(0). Change only newly reset trajectories.
+        scale = jp.where(done, self.radius(steps) / self.radius(0), 1.)
+        x = -5. + (qpos[30] + 5. - 2.4) * scale
+        y = qpos[31] * scale / 1.2
+        q = qpos.at[30].set(jp.where(done, x + 2.4, qpos[30])).at[31].multiply(scale)
+        v = qvel.at[30].multiply(scale)
+        ideal = jp.where(done, ideal_exit(jp.array([x, y, .95])), info["ideal"])
+        obs = self._obs(q, v, xmat.reshape((-1, 3, 3)), info)
+        return q, v, ideal, obs
+
     def reset(self, rng):
         k1, k2, k3 = jax.random.split(rng, 3)
-        # Parabolic incoming ball aimed within 0.57m around the humanoid
-        land_x = -5. + jax.random.uniform(k1, (), minval=RECEIVE_X[0], maxval=RECEIVE_X[1])
-        land_y = jax.random.uniform(k2, (), minval=RECEIVE_Y[0], maxval=RECEIVE_Y[1])
+        # Uniform area in the forward half disk at interception height.
+        r = jp.sqrt(jax.random.uniform(k1)) * self.radius(0)
+        angle = jax.random.uniform(k2, (), minval=-jp.pi/2, maxval=jp.pi/2)
+        land_x, land_y = -5. + r * jp.cos(angle), r * jp.sin(angle)
         t_flight = jax.random.uniform(k3, (), minval=RECEIVE_T[0], maxval=RECEIVE_T[1])
         spawn_pos = jp.array([land_x + 2.4, land_y * 1.2, 2.3])
         land_pos = jp.array([land_x, land_y, 0.95])
@@ -109,6 +132,7 @@ class ReceiveEnv(mjx_env.MjxEnv):
             "released": jp.array(False),
             "rebound": jp.array(False),
             "timing": t_flight,
+            "ideal": ideal_exit(land_pos),
             "contacted": jp.array(0.0),
             "max_ball_z": jp.array(0.0),
             "best_target_dist": jp.array(10.0),
@@ -131,9 +155,9 @@ class ReceiveEnv(mjx_env.MjxEnv):
 
         def substep(frame, _):
             data = mjx.step(self.mjx_model, frame.replace(ctrl=target))
-            return data, (self.surface.overlaps(data), self.palms.overlaps(data), data.qpos[32] <= .105, data.qvel[31])
+            return data, (self.surface.overlaps(data), self.palms.overlaps(data), data.qpos[32] <= .105, data.qvel[29:32], data.qpos[30:33])
 
-        data, (hits, palms, floor, vz) = jax.lax.scan(substep, state.data, None, length=SUBSTEPS)
+        data, (hits, palms, floor, velocities, positions) = jax.lax.scan(substep, state.data, None, length=SUBSTEPS)
         grounded = info["grounded"] | jp.any(floor)
         hits = hits & ~info["grounded"] & (jp.cumsum(floor) == 0)
         touch_now = jp.any(hits).astype(jp.float32)
@@ -164,7 +188,7 @@ class ReceiveEnv(mjx_env.MjxEnv):
         clear = (held > 0) & ~supported & ~info["released"]
         first = jp.argmax(clear)
         released = info["released"] | jp.any(clear)
-        quick = jp.any(clear) & (held[first] <= 6) & (vz[first] > 1.5)
+        quick = jp.any(clear) & (held[first] <= 6) & (velocities[first, 2] > 1.5)
         rebound = (info["rebound"] | quick) & (ticks <= 6)
         live = rebound & ~grounded
 
@@ -177,13 +201,19 @@ class ReceiveEnv(mjx_env.MjxEnv):
             8. * near + .85 * align)
         max_ball_z = jp.where(live, jp.maximum(info["max_ball_z"], ball_pos[2]), info["max_ball_z"])
         target_dist = _norm(ball_pos - SETTER_TARGET)
-        best_target_dist = jp.where(live, jp.minimum(info["best_target_dist"], target_dist), info["best_target_dist"])
+        best_target_dist = jp.where(live & (ball_vel[2] < 0.), jp.minimum(info["best_target_dist"], target_dist), info["best_target_dist"])
 
-        upward_flight = live * (ball_pos[2] > .5) * (
-            jp.clip(ball_vel[2] / 5., 0., 1.2) * 4.
-            + jp.exp(-(target_dist ** 2) / 3.5) * self.target_weight * .22
-            + jp.where(ball_pos[2] >= 2.2, 1.5, 0.0)
-        )
+        ideal = jp.where(new_contact_event > 0., ideal_exit(positions[jp.argmax(hits)]), info["ideal"])
+        error2 = jp.sum((velocities[first] - ideal)**2)
+        exit_fit = quick * (200. * jp.exp(-error2 / 4.) + 40. * jp.exp(-error2 / 30.))
+        # The impulse should be normal to both forearms.
+        impulse = ideal - state.data.qvel[29:32]
+        normal = jp.cross(.5 * (arm_pts[1]-arm_pts[0]+arm_pts[3]-arm_pts[2]), l_mid-r_mid)
+        alignment = jp.square(jp.dot(normal,impulse) / (_norm(normal)*_norm(impulse)))
+        straight = jp.exp(-jp.sum(q[jp.array([13,17])]**2)/.18)
+        platform = (1.-info["contacted"]) * near * (3.*alignment + 2.*straight)
+        descending = live & (ball_vel[2] < 0.)
+        arrival = descending * jp.exp(-target_dist**2 / 2.25) * self.target_weight
 
         finite = jp.all(jp.isfinite(q)) & jp.all(jp.isfinite(v)) & jp.all(jp.isfinite(data.actuator_force))
         fallen = (q[2] < 0.52) | (torso_up < 0.45) | (upright < 0.40)
@@ -193,8 +223,8 @@ class ReceiveEnv(mjx_env.MjxEnv):
             .09 * imitation(q, q_ref)
             + .05
             + approach_rew
-            + (self.contact_weight + 22.) * new_contact_event
-            + upward_flight + 18. * quick
+            + platform + exit_fit + arrival
+            + 8. * quick
             - 6. * jp.sum(supported & (held > 6))
             - 2.0 * (1.0 - upright)
             - 1.2 * (1.0 - torso_up)
@@ -203,7 +233,7 @@ class ReceiveEnv(mjx_env.MjxEnv):
             - self.fall_penalty * done
         )
 
-        valid_receive = (rebound & (max_ball_z >= 2.2) & (best_target_dist <= 2.5)).astype(jp.float32)
+        valid_receive = (rebound & (max_ball_z >= 2.2) & (best_target_dist <= 1.5)).astype(jp.float32)
         new_info = {
             "step": info["step"] + 1,
             "grounded": grounded,
@@ -211,6 +241,7 @@ class ReceiveEnv(mjx_env.MjxEnv):
             "released": released,
             "rebound": rebound,
             "timing": info["timing"],
+            "ideal": ideal,
             "contacted": contacted,
             "max_ball_z": max_ball_z,
             "best_target_dist": best_target_dist,

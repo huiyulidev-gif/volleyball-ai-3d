@@ -18,7 +18,7 @@ if "--compare-v2" in sys.argv or "--residual-eval" in sys.argv or "--stream-udp"
 
 import jax
 import jax.numpy as jp
-from foot_packet import foot_packet
+from foot_packet import foot_packet, StreamMetrics
 import mujoco
 import numpy as np
 from brax.io import model
@@ -78,6 +78,7 @@ class Stream:
     def __init__(self):
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.started = time.monotonic()
+        self.metrics = StreamMetrics()
         self.frame = 0
 
     def send_until(self, mj, data, target):
@@ -85,7 +86,7 @@ class Stream:
             wait = self.started + self.frame / 60 - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
-            packet = {"step": self.frame, "mode": "stage1_locomotion",
+            packet = {"metrics": self.metrics(data), "step": self.frame, "mode": "stage1_locomotion",
                       "target_pos": [*map(float, target), 0.0],
                       "players": [{"id": 0, "team": 0, "root_pos": data.qpos[:3].tolist(),
                                    "root_quat": data.qpos[3:7].tolist(),

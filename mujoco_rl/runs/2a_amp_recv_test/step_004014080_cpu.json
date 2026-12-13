@@ -1,0 +1,13 @@
+{
+  "episodes": 20,
+  "exit_error_mps": 4.8077211852885515,
+  "releases": 20,
+  "setter_rate": 0.0,
+  "contact_ms": 20.25,
+  "max_contact_ms": 30.0,
+  "release_vz": 3.906087604376462,
+  "upward_rate": 0.9,
+  "contact_rate": 1.0,
+  "valid_receive_rate": 0.0,
+  "survival_rate": 0.85
+}

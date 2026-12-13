@@ -185,8 +185,8 @@ mesh = SubResource("TorusMesh_target")
 [node name="TopLeft" type="MarginContainer" parent="HUD"]
 offset_left = 14.0
 offset_top = 14.0
-offset_right = 460.0
-offset_bottom = 110.0
+offset_right = 660.0
+offset_bottom = 148.0
 
 [node name="Panel" type="PanelContainer" parent="HUD/TopLeft"]
 layout_mode = 2

@@ -120,15 +120,15 @@
     <position name="pd_r_elbow" joint="r_elbow" kp="50" kv="4" forcerange="-55 55"/>
     <position name="pd_l_hip_yaw" joint="l_hip_yaw" kp="145" kv="13" forcerange="-150 150"/>
     <position name="pd_l_hip_roll" joint="l_hip_roll" kp="180" kv="15" forcerange="-190 190"/>
-    <position name="pd_l_hip_pitch" joint="l_hip_pitch" kp="215" kv="17" forcerange="-230 230"/>
-    <position name="pd_l_knee" joint="l_knee" kp="230" kv="19" forcerange="-260 260"/>
-    <position name="pd_l_ankle_pitch" joint="l_ankle_pitch" kp="180" kv="20" forcerange="-180 180"/>
+    <position name="pd_l_hip_pitch" joint="l_hip_pitch" kp="330" kv="11" forcerange="-220 220"/>
+    <position name="pd_l_knee" joint="l_knee" kp="350" kv="11" forcerange="-240 240"/>
+    <position name="pd_l_ankle_pitch" joint="l_ankle_pitch" kp="240" kv="9" forcerange="-190 190"/>
     <position name="pd_l_ankle_roll" joint="l_ankle_roll" kp="152" kv="18" forcerange="-90 90"/>
     <position name="pd_r_hip_yaw" joint="r_hip_yaw" kp="145" kv="13" forcerange="-150 150"/>
     <position name="pd_r_hip_roll" joint="r_hip_roll" kp="180" kv="15" forcerange="-190 190"/>
-    <position name="pd_r_hip_pitch" joint="r_hip_pitch" kp="215" kv="17" forcerange="-230 230"/>
-    <position name="pd_r_knee" joint="r_knee" kp="230" kv="19" forcerange="-260 260"/>
-    <position name="pd_r_ankle_pitch" joint="r_ankle_pitch" kp="180" kv="20" forcerange="-180 180"/>
+    <position name="pd_r_hip_pitch" joint="r_hip_pitch" kp="330" kv="11" forcerange="-220 220"/>
+    <position name="pd_r_knee" joint="r_knee" kp="350" kv="11" forcerange="-240 240"/>
+    <position name="pd_r_ankle_pitch" joint="r_ankle_pitch" kp="240" kv="9" forcerange="-190 190"/>
     <position name="pd_r_ankle_roll" joint="r_ankle_roll" kp="152" kv="18" forcerange="-90 90"/>
   </actuator>
   <keyframe>

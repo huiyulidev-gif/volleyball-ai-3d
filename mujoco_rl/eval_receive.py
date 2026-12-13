@@ -13,18 +13,18 @@ from envs.ball_contact import StrikeSurface, RECEIVE_X, RECEIVE_Y, RECEIVE_T
 from motions.motion_lib import RESIDUAL_SCALE, skill_pose
 import jax
 import jax.numpy as jp
-from foot_packet import foot_packet
+from foot_packet import foot_packet, StreamMetrics
 import mujoco
 import numpy as np
 from brax.io import model as brax_model
 from brax.training.acme import running_statistics
 from brax.training.agents.ppo import networks
 
-from envs.receive_env import DT, EPISODE_LENGTH, OBS_SIZE, SETTER_TARGET, SITES, SUBSTEPS, XML
+from envs.receive_env import ideal_exit, DT, EPISODE_LENGTH, OBS_SIZE, SETTER_TARGET, SITES, SUBSTEPS, XML
 from train_receive import CHECKPOINT, ROOT, build_networks
 
 
-def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, seed: int = 3031, wide: bool = False) -> dict:
+def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, seed: int = 3031, wide: bool = False, radius=None) -> dict:
     mj = mujoco.MjModel.from_xml_path(str(XML))
     surface = StrikeSurface(mj, "receive")
     palms = StrikeSurface(mj, "palms")
@@ -38,14 +38,21 @@ def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if stream else None
     durations, velocities = [], []
     upward = []
+    errors, arrivals = [], []
     contacts, valids, survivals = [], [], []
     rng = np.random.default_rng(seed)
 
     for ep in range(episodes):
         mujoco.mj_resetDataKeyframe(mj, data, 0)
         rest = data.qpos[7:30].copy()
-        land_x = float(rng.uniform(.2, 1.6) if wide else rng.uniform(*RECEIVE_X))
-        land_y = float(rng.uniform(-.9, .9) if wide else rng.uniform(*RECEIVE_Y))
+        metrics = StreamMetrics()
+        if radius is not None:
+            r = radius * np.sqrt(rng.random())
+            angle = rng.uniform(-np.pi/2, np.pi/2)
+            land_x, land_y = r*np.cos(angle), r*np.sin(angle)
+        else:
+            land_x = float(rng.uniform(.2, 1.6) if wide else rng.uniform(*RECEIVE_X))
+            land_y = float(rng.uniform(-.9, .9) if wide else rng.uniform(*RECEIVE_Y))
         t_flight = float(rng.uniform(.75, 1.05) if wide else rng.uniform(*RECEIVE_T))
         data.qpos[0] = -5.
         land_x -= 5.
@@ -87,16 +94,22 @@ def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, 
                 mujoco.mj_step(mj, data)
                 grounded |= bool(data.qpos[32] <= .105)
                 if not grounded and (surface.hit(data) or (contacted and palms.hit(data))):
+                    if not contacted:
+                        ideal = ideal_exit(data.qpos[30:33], np)
                     contacted = True
                     ticks += 1
                 elif contacted and release is None:
                     release = float(data.qvel[31])
+                    errors.append(float(np.linalg.norm(data.qvel[29:32]-ideal)))
+                if release is not None and not grounded and data.qvel[31] < 0:
+                    best_dist = min(best_dist, float(np.linalg.norm(data.qpos[30:33]-setter_np)))
 
             if sock is not None:
                 if step == 0:
                     started = time.monotonic()
                 pkt = {
                     "step": step, "mode": "stage2a_receive",
+                    "metrics": metrics(data, ball_target_err_m=np.linalg.norm(data.qpos[30:33] - setter_np)),
                     "target_pos": setter_np.tolist(), "ball_pos": data.qpos[30:33].tolist(),
                     "players": [{
                         "id": 0, "team": 0, "root_pos": data.qpos[:3].tolist(),
@@ -110,7 +123,7 @@ def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, 
             if contacted and not grounded:
 
                 max_z = max(max_z, float(data.qpos[32]))
-                best_dist = min(best_dist, float(np.linalg.norm(data.qpos[30:33] - setter_np)))
+
 
             torso_up = float(data.xmat[torso_id].reshape(3, 3)[2, 2])
             if data.qpos[2] < 0.52 or torso_up < 0.45:
@@ -121,9 +134,10 @@ def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, 
             durations.append(ticks * 5.)
             velocities.append(release or 0.)
         bounced = ticks <= 6 and (release or 0.) > 1.5
+        arrivals.append(best_dist <= 1.5)
         upward.append(bounced)
         contacts.append(1.0 if contacted else 0.0)
-        valids.append(1.0 if (bounced and max_z >= 2.2 and best_dist <= 2.5) else 0.0)
+        valids.append(1.0 if (bounced and max_z >= 2.2 and best_dist <= 1.5) else 0.0)
         survivals.append(1.0 if survived else 0.0)
 
     if sock is not None:
@@ -131,6 +145,9 @@ def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, 
 
     return {
         "episodes": episodes,
+        "exit_error_mps": float(np.mean(errors)) if errors else None,
+        "releases": len(errors),
+        "setter_rate": float(np.mean(arrivals)),
         "contact_ms": float(np.mean(durations or [0.])),
         "max_contact_ms": max(durations or [0.]),
         "release_vz": float(np.mean(velocities or [0.])),

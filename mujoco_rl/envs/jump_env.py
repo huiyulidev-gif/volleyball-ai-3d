@@ -1,4 +1,4 @@
-"""Stage 1B: approach/stand + vertical jump (+35cm) + 2s stable landing."""
+"""Stage 1B: approach/stand + vertical jump (+55cm) + 2s stable landing."""
 from pathlib import Path
 from motions.motion_lib import jump_scale, imitation, skill_pose
 
@@ -26,6 +26,11 @@ SITES = (
 
 def _norm(x, axis=None):
     return jp.sqrt(jp.sum(x * x, axis=axis) + 1e-8)
+
+
+def jump_signals(step, trigger):
+    """Command flags for the observation consumed at this control tick."""
+    return (step >= trigger) & (step < trigger + 45), step >= trigger + 45
 
 
 class JumpEnv(mjx_env.MjxEnv):
@@ -86,7 +91,7 @@ class JumpEnv(mjx_env.MjxEnv):
 
     def reset(self, rng):
         k1, k2 = jax.random.split(rng)
-        vx_cmd = jax.random.uniform(k1, (), minval=0.0, maxval=1.2)
+        vx_cmd = jax.random.uniform(k1, (), minval=0.0, maxval=2.8)
         trigger_step = jax.random.randint(k2, (), 40, 80)
         info = {
             "step": jp.int32(0),
@@ -133,37 +138,49 @@ class JumpEnv(mjx_env.MjxEnv):
         both_ground = jp.all(contact).astype(jp.float32)
 
         step_idx = info["step"] + 1
-        in_jump_win = (step_idx >= info["trigger_step"]) & (step_idx < info["trigger_step"] + 45)
-        after_jump = step_idx >= info["trigger_step"] + 45
+        in_jump_win, after_jump = jump_signals(step_idx, info["trigger_step"])
         jump_cmd = in_jump_win.astype(jp.float32)
         post_jump = after_jump.astype(jp.float32)
 
         rise = jp.maximum(0.0, q[2] - HOME_PELVIS_Z)
         max_rise = jp.maximum(info["max_rise"], rise * jump_cmd * both_air)
-        ever_air = jp.maximum(info["both_airborne"], both_air)
-        landed_ticks = jp.where(after_jump & (both_ground > 0.5), info["landed_ticks"] + 1, info["landed_ticks"])
+        ever_air = jp.maximum(info["both_airborne"], both_air * jump_cmd)
+        landed_ticks = jp.where((info["landed_ticks"] > 0) | ((max_rise >= .55) & (both_ground > .5)),
+                                info["landed_ticks"] + 1, 0)
 
         finite = jp.all(jp.isfinite(q)) & jp.all(jp.isfinite(v)) & jp.all(jp.isfinite(data.actuator_force))
         fallen = (q[2] < 0.52) | (torso_up < 0.45) | (upright < 0.40)
         done = (~finite | fallen).astype(jp.float32)
 
-        approach_rew = jp.exp(-((local_v[0] - info["vx_cmd"]) ** 2) / 0.35) * (1.0 - jump_cmd) * (1.0 - post_jump)
+        # A narrow Gaussian alone gives almost no signal from rest at 2+ m/s.
+        approaching = info["step"] < info["trigger_step"]
+        error = v[0] - info["vx_cmd"]
+        approach_rew = approaching * (7. * jp.exp(-error**2 / .35)
+                        + 6. * (1. - jp.minimum(jp.abs(error), 3.) / 3.)
+                        - .6 * jp.minimum(v[1]**2, 4.))
+        age = step_idx - info["trigger_step"]
+        # Load knees and swing arms behind the torso before triple extension.
+        load_pose = jp.mean(q[jp.array([21,27])]) + jp.min(q[jp.array([12,16])])
+        extension = jp.mean(v[jp.array([19,25])] - v[jp.array([20,26])] + v[jp.array([21,27])])
         jump_rew = in_jump_win.astype(jp.float32) * (
-            3.5 * self.jump_weight * jp.clip(rise / 0.35, 0.0, 1.3) * both_air
+            5. * self.jump_weight * jp.clip(rise / 0.55, 0.0, 1.3) * both_air
             + 2.5 * both_air
-            + 5.0 * jp.clip(v[2], 0., 3.5) * (step_idx <= info["trigger_step"] + 26)
-            + 100. * (max_rise - info["max_rise"])
-            + 12. * (rise >= .35) * both_air
+            + ((age >= 6) & (age <= 13)) * jp.clip(load_pose, 0., 3.)
+            + ((age >= 14) & (age <= 23)) * jp.clip(extension, 0., 15.) * .3
+            + 9.0 * jp.clip(v[2], 0., 4.2) * (step_idx <= info["trigger_step"] + 26)
+            + 300. * (max_rise - info["max_rise"])
+            + 12. * (rise >= .55) * both_air
         )
         land_rew = post_jump * (
             2.2 * both_ground
             + 1.8 * jp.exp(-jp.sum(local_v[:2] ** 2) / 0.25)
-            + 1.5 * jp.clip(max_rise / 0.35, 0.0, 1.0)
+            + 1.5 * jp.clip(max_rise / 0.55, 0.0, 1.0)
         )
         reward = (
-            (.65 - .55 * jump_cmd) * imitation(q, q_ref)
+            jp.where(approaching, .05, .65 - .55 * jump_cmd) * imitation(q, q_ref)
             + .60
             + approach_rew
+            + 100. * ((landed_ticks == 101) & ~fallen)
             + jump_rew
             + land_rew
             - 2.0 * (1.0 - upright)

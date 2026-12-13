@@ -14,6 +14,20 @@ enum CameraMode {
 	FOLLOW = 3,
 }
 
+enum RefViewMode {
+	ROBOT_ONLY = 0,
+	SIDE_BY_SIDE = 1,
+	OVERLAID = 2,
+}
+
+const REF_VIEW_NAMES := {
+	RefViewMode.ROBOT_ONLY: "RobotOnly",
+	RefViewMode.SIDE_BY_SIDE: "SideBySide",
+	RefViewMode.OVERLAID: "Overlaid",
+}
+
+const SIDE_BY_SIDE_OFFSET := Vector3(1.15, 0.0, 0.0)
+
 const CAMERA_NAMES := {
 	CameraMode.SIDELINE: "Sideline",
 	CameraMode.ENDLINE: "Endline",
@@ -52,6 +66,10 @@ const SKELETON_EDGES := [
 
 var _udp := PacketPeerUDP.new()
 var _player_nodes: Dictionary = {} # id -> RobotPlayer
+var _ref_node: Node3D = null
+var _ref_view_mode: RefViewMode = RefViewMode.SIDE_BY_SIDE
+var _has_ref_packet: bool = false
+var _last_metrics: Dictionary = {}
 var _joint_pool: Array[MeshInstance3D] = []
 var _imm_mesh := ImmediateMesh.new()
 var _debug_line_mat := StandardMaterial3D.new()
@@ -175,6 +193,10 @@ func _input(event: InputEvent) -> void:
 			show_debug_skeleton = not show_debug_skeleton
 			_debug_lines_mesh.visible = show_debug_skeleton
 			_debug_joints_root.visible = show_debug_skeleton
+		KEY_R:
+			_ref_view_mode = ((int(_ref_view_mode) + 1) % 3) as RefViewMode
+			if not _last_packet.is_empty():
+				_apply_packet(_last_packet)
 
 
 func _process(delta: float) -> void:
@@ -300,6 +322,9 @@ func _apply_packet(pkt: Dictionary) -> void:
 		if not seen_ids.has(pid):
 			(_player_nodes[pid] as Node3D).visible = false
 
+	_apply_ref_player(pkt.get("ref_player", null))
+	_last_metrics = pkt.get("metrics", {}) if pkt.get("metrics") is Dictionary else {}
+
 	if focus_count > 0:
 		if not _received or _warned or _last_step == 0 or _silence > 0.5:
 			print("[MjxViewer] Received UDP step=%d players=%d" % [_last_step, focus_count])
@@ -422,6 +447,71 @@ func _align_player(node: Node3D, root_pos: Vector3, quat: Quaternion, kp: Dictio
 		rig.set_bone_global_pose(foot_id, foot)
 
 
+func _get_or_create_ref_player() -> Node3D:
+	if _ref_node != null:
+		return _ref_node
+	var instance := ROBOT_PLAYER_SCENE.instantiate() as Node3D
+	instance.name = "RefPlayer"
+	_players_root.add_child(instance)
+	var surf := instance.get_node_or_null("Xbot/Armature/Skeleton3D/Beta_Surface") as MeshInstance3D
+	var jnts := instance.get_node_or_null("Xbot/Armature/Skeleton3D/Beta_Joints") as MeshInstance3D
+	var ref_surf_mat := StandardMaterial3D.new()
+	ref_surf_mat.albedo_color = Color(0.58, 0.78, 0.94, 0.42)
+	ref_surf_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ref_surf_mat.roughness = 0.35
+	ref_surf_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var ref_jnt_mat := StandardMaterial3D.new()
+	ref_jnt_mat.albedo_color = Color(0.45, 0.55, 0.65, 0.42)
+	ref_jnt_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ref_jnt_mat.roughness = 0.45
+	ref_jnt_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	if surf != null:
+		surf.material_override = ref_surf_mat
+	if jnts != null:
+		jnts.material_override = ref_jnt_mat
+	_ref_node = instance
+	return _ref_node
+
+
+func _apply_ref_player(ref_var: Variant) -> void:
+	if not (ref_var is Dictionary):
+		_has_ref_packet = false
+		if _ref_node != null:
+			_ref_node.visible = false
+		return
+	var ref: Dictionary = ref_var
+	if not (ref.get("root_pos") is Array) or ref["root_pos"].size() < 3:
+		_has_ref_packet = false
+		if _ref_node != null:
+			_ref_node.visible = false
+		return
+	_has_ref_packet = true
+	var ref_node := _get_or_create_ref_player()
+	if _ref_view_mode == RefViewMode.ROBOT_ONLY:
+		ref_node.visible = false
+		return
+	ref_node.visible = true
+	var offset := SIDE_BY_SIDE_OFFSET if _ref_view_mode == RefViewMode.SIDE_BY_SIDE else Vector3.ZERO
+	var root_pos := _mj_pos_to_godot(ref.get("root_pos", [0.0, 0.0, 0.98])) + offset
+	var root_quat := _mj_quat_to_godot(ref.get("root_quat", [1.0, 0.0, 0.0, 0.0]))
+	var kp_raw: Dictionary = ref.get("key_points", {})
+	var kp_godot: Dictionary = {}
+	for k in kp_raw.keys():
+		if kp_raw[k] is Array:
+			kp_godot[k] = _mj_pos_to_godot(kp_raw[k]) + offset
+	var feet_raw: Dictionary = ref.get("feet", {})
+	var feet_shifted := {}
+	for side in feet_raw.keys():
+		if feet_raw[side] is Dictionary:
+			var f: Dictionary = (feet_raw[side] as Dictionary).duplicate()
+			if f.has("ankle") and f["ankle"] is Array:
+				var a := f["ankle"] as Array
+				# Convert offset back to MuJoCo X (+x_godot) for _mj_pos_to_godot compatibility
+				f["ankle"] = [float(a[0]) + offset.x, float(a[1]) - offset.z, float(a[2]) + offset.y]
+			feet_shifted[side] = f
+	_align_player(ref_node, root_pos, root_quat, kp_godot, feet_shifted)
+
+
 func _get_or_create_player(pid: int, team: int) -> Node3D:
 	if _player_nodes.has(pid):
 		return _player_nodes[pid] as Node3D
@@ -483,8 +573,15 @@ func _update_hud() -> void:
 	var n_players := (_last_packet.get("players", []) as Array).size() if not _last_packet.is_empty() else 0
 	var cam_name: String = CAMERA_NAMES.get(_camera_mode, "Sideline")
 	var dbg := "ON" if show_debug_skeleton else "OFF"
+	var ref_name: String = REF_VIEW_NAMES.get(_ref_view_mode, "SideBySide")
+	var metrics_line := ""
+	if not _last_metrics.is_empty():
+		var jump_cm := float(_last_metrics.get("jump_cm", 0.0))
+		var slip_mm := float(_last_metrics.get("foot_slip_mm", 0.0))
+		var err_m := float(_last_metrics.get("ball_target_err_m", 0.0))
+		metrics_line = "\nQA Metrics  |  Jump: %.1f cm  |  FootSlip: %.2f mm  |  BallErr: %.2f m" % [jump_cm, slip_mm, err_m]
 	_status_label.text = (
 		"MJX UDP :%d  |  Rx FPS: %.1f\n" +
-		"Mode: %s  |  Step: %d  |  Players: %d\n" +
-		"Debug[D]: %s  |  Cam[1/2/3]: %s  |  F: Focus  RMB: Orbit  Wheel: Zoom"
-	) % [UDP_PORT, _rx_fps, _last_mode, _last_step, n_players, dbg, cam_name]
+		"Mode: %s  |  Step: %d  |  Players: %d  |  Ref[R]: %s\n" +
+		"Debug[D]: %s  |  Cam[1/2/3]: %s  |  F: Focus  RMB: Orbit  Wheel: Zoom%s"
+	) % [UDP_PORT, _rx_fps, _last_mode, _last_step, n_players, ref_name, dbg, cam_name, metrics_line]

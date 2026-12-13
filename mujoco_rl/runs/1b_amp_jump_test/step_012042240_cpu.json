@@ -1,0 +1,9 @@
+{
+  "episodes": 20,
+  "takeoffs": 20,
+  "ankle_saturation": 0.29375,
+  "knee_saturation": 0.49875,
+  "success_rate": 0.8,
+  "mean_rise_cm": 70.44245768445388,
+  "landing_survival_rate": 0.8
+}

@@ -53,8 +53,8 @@ def launch_pose():
 
 def jump_scale(step, trigger):
     age = j.asarray(step) - trigger
-    mask = j.asarray([name.endswith(("knee", "ankle_pitch", "ankle_roll")) for name in NAMES])
-    return j.where(((age >= 8) & (age < 24))[..., None] & mask, .74, .35)
+    mask = j.asarray([name.endswith(("hip_pitch", "knee", "ankle_pitch", "ankle_roll")) for name in NAMES])
+    return j.where(((age >= 8) & (age < 24))[..., None] & mask, .85, .35)
 
 
 ready = pose(-14,24,7,-12,20)

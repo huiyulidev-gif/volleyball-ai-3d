@@ -2,7 +2,7 @@
 from pathlib import Path
 
 import jax
-from motions.motion_lib import walk
+
 import jax.numpy as jp
 import mujoco
 import numpy as np
@@ -14,13 +14,12 @@ XML = Path(__file__).resolve().parents[1] / "assets/humanoid_volley.xml"
 DT = 0.02
 SUBSTEPS = 4
 EPISODE_LENGTH = 600
-COMMAND_LENGTH = 225
-RAMP_LENGTH = 40
-GAIT_HZ = 1.8
+COMMAND_LENGTH = 150
+RAMP_LENGTH = 12
 NUM_ENVS = 512
 OBS_SIZE = 83
-COMMAND_MIN = (.3, -.3, -.8)
-COMMAND_MAX = (1.6, .3, .8)
+COMMAND_MIN = (-1.2, -1.8, -2.)
+COMMAND_MAX = (2.5, 1.8, 2.)
 SITES = (
     "pelvis", "torso", "head", "l_shoulder", "l_elbow", "l_hand",
     "r_shoulder", "r_elbow", "r_hand", "l_hip", "l_knee", "l_foot",
@@ -33,7 +32,7 @@ def norm(x, axis=None):
 
 
 class LocomotionTask:
-    def __init__(self, command_curriculum=False, alive_weight=1.75, fall_penalty=50.0, ankle_scale=.43, tracking_scale=1.0):
+    def __init__(self, command_curriculum=False, alive_weight=1.75, fall_penalty=50.0, ankle_scale=1., tracking_scale=1.0):
         self.command_curriculum = command_curriculum
         self.alive_weight = float(alive_weight)
         self.fall_penalty = abs(float(fall_penalty))
@@ -59,7 +58,7 @@ class LocomotionTask:
         if self.ankle_scale != 1.0:
             self.model.actuator_biasprm[self.ankles, 2] *= self.ankle_scale
         # Reduce explicit velocity feedback at 200 Hz, not the physical torque limits.
-        self.imitation_weights = jp.ones(23).at[self.ankles].set(.15)
+
         self.ankle_kp = jp.asarray(self.model.actuator_gainprm[self.ankles, 0])
         self.ankle_kv = jp.asarray(-self.model.actuator_biasprm[self.ankles, 2])
 
@@ -72,13 +71,17 @@ class LocomotionTask:
         rng, mode_key, cmd_key, drill_key = jax.random.split(rng, 4)
         mode = jax.random.uniform(mode_key)
         cmd = jax.random.uniform(cmd_key, (3,), minval=jp.asarray(COMMAND_MIN), maxval=jp.asarray(COMMAND_MAX))
+        side = jp.where(jax.random.bernoulli(drill_key), 1., -1.)
+        shuffle = jp.array([0., side*(.7 + .6*jp.abs(cmd[1])), 0.])
+        pivot = jp.array([.4, 0., side*2.])
+        cmd = jp.where(mode < .35, shuffle, jp.where(mode < .55, pivot, cmd))
         cmd = jp.where(mode < .10, jp.zeros(3), cmd)
         return rng, cmd
 
     def reset_info(self, rng):
         rng, cmd = self.sample_command(rng)
         return {"rng": rng, "command": jp.zeros(3), "start": jp.zeros(3), "target": cmd,
-                "phase": jp.array(0.), "step": jp.int32(0), "previous": jp.zeros(23),
+                "step": jp.int32(0), "previous": jp.zeros(23),
                 "air": jp.zeros(2), "contact": jp.ones(2, dtype=bool), "last_foot": jp.int32(-1)}
 
     def frame(self, state):
@@ -91,18 +94,14 @@ class LocomotionTask:
         local, angular, gravity = self.frame(state)
         return jp.concatenate((local, angular * .25, gravity, q[7:] - self.rest, v[6:] * .08,
                                info["previous"], info["command"],
-                               jp.stack((jp.sin(info["phase"]), jp.cos(info["phase"])))))
+                               state[3][self.pelvis, :2, 0]))
 
     @staticmethod
     def smooth_action(action, previous):
         return .80 * jp.clip(action, -1., 1.) + .20 * previous
 
-    @staticmethod
-    def reference(info):
-        return walk(info["phase"] / (2 * jp.pi), info["command"][0])
-
     def controls(self, action, info):
-        return jp.clip(self.reference(info) + .35 * action, self.ranges[:, 0], self.ranges[:, 1])
+        return jp.clip(self.rest + .65 * action, self.ranges[:, 0], self.ranges[:, 1])
 
     def sole_height(self, state):
         _, _, positions, axes, _, _ = state
@@ -131,11 +130,6 @@ class LocomotionTask:
         slip = jp.sum(contact * jp.square(jp.minimum(foot_speed, 4.)))
         drag = jp.sum(~contact * (clearance < .055) * jp.minimum(foot_speed, 4.))
         steady = jp.all(contact) * jp.exp(-2.5 * jp.sum(local[:2]**2) - angular[2]**2)
-        wave = jp.sin(info["phase"])
-        swing = jp.stack((wave, -wave))
-        expected_clearance = .085 * jp.maximum(swing, 0.)**1.4
-        phase_fit = jp.mean(jp.exp(-((clearance - expected_clearance) / .04)**2))
-        support_fit = jp.mean((swing < 0.) == contact)
         separation = (sites[self.sites[0]] - sites[self.sites[1]]) @ axes[self.pelvis, :, 1]
         crossing = jp.maximum(.09 - separation, 0.)
         torso_up = axes[self.torso, 2, 2]
@@ -150,13 +144,14 @@ class LocomotionTask:
         # Broad tracking keeps a gradient when the motion is still far from the narrow target.
         broad = jp.exp(-jp.sum(error**2) / 1.2)
         stalled = (norm(command[:2]) >= .3) & (norm(local[:2]) < .25)
-        imitation = jp.exp(-jp.sum(self.imitation_weights * (q[7:] - self.reference(info))**2) / .65)
+        shuffle = (jp.abs(command[1]) > .3) & (jp.abs(command[2]) < .01)
+        facing = shuffle * jp.exp(-4. * (1.-axes[self.pelvis,0,0]))
         usage = jp.abs(force[self.ankles] / self.force_limit[self.ankles])
         ankle_cost = jp.mean(.6 * usage**2 + 3. * jp.maximum((usage - .75) / .25, 0.)**2)
         alive = jp.where(stalled, 0., self.alive_weight)
         reward = (
-            7. * self.tracking_scale * tracking + 4. * imitation + 3.2 * turning - .45 * jp.minimum(yaw_error**2, 4.) - ankle_cost + .55 * broad + alive
-            + jp.where(moving, .70 * phase_fit + .35 * support_fit + 3.0 * swing_credit, .85 * steady)
+            7. * self.tracking_scale * tracking + 2. * facing + 3.2 * turning - .45 * jp.minimum(yaw_error**2, 4.) - ankle_cost + .55 * broad + alive
+            + jp.where(moving, 3.0 * swing_credit, .85 * steady)
             - 3. * (1. - upright) - 2.5 * lean_cost - 1.5 * (1. - height)
             - 1.25 * width_cost + .65 * moving * heel_strike
             - .13 * slip - .08 * drag - 30. * crossing**2
@@ -173,8 +168,7 @@ class LocomotionTask:
         start = jp.where(changed, command, info["start"])
         blend = jp.minimum(1., (step % COMMAND_LENGTH) / RAMP_LENGTH)
         next_command = start + blend * (target - start)
-        phase = jp.mod(info["phase"] + (2. * jp.pi * GAIT_HZ * DT) * moving, 2. * jp.pi)
-        info = dict(info, rng=rng, command=next_command, start=start, target=target, phase=phase,
+        info = dict(info, rng=rng, command=next_command, start=start, target=target,
                     step=step, previous=action, air=air, contact=contact, last_foot=last)
         metrics = {"vx_error": jp.abs(error[0]), "vy_error": jp.abs(error[1]), "yaw_error": jp.abs(yaw_error),
                    "nonfinite": (~finite).astype(jp.float32), "fall": fallen.astype(jp.float32),
@@ -183,7 +177,7 @@ class LocomotionTask:
 
 
 class LocomotionEnv(mjx_env.MjxEnv):
-    def __init__(self, training_shaping=False, command_curriculum=False, alive_weight=1.75, fall_penalty=50.0, ankle_scale=.43, tracking_scale=1.0):
+    def __init__(self, training_shaping=False, command_curriculum=False, alive_weight=1.75, fall_penalty=50.0, ankle_scale=1., tracking_scale=1.0):
         super().__init__(config_dict.ConfigDict({"ctrl_dt": DT, "sim_dt": .005, "impl": "warp"}))
         self.task = LocomotionTask(
             command_curriculum=command_curriculum,

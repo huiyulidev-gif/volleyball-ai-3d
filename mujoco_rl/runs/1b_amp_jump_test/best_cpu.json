@@ -1,0 +1,11 @@
+{
+  "episodes": 20,
+  "approach_cmd_mean": 1.4526691867874733,
+  "approach_vx_mean": 0.09246630054517796,
+  "takeoffs": 20,
+  "ankle_saturation": 0.328125,
+  "knee_saturation": 0.52125,
+  "success_rate": 0.9,
+  "mean_rise_cm": 76.95982350401432,
+  "landing_survival_rate": 0.9
+}
