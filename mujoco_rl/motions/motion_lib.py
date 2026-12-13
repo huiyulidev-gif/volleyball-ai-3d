@@ -77,6 +77,8 @@ KEYS = {
 
 
 def reference(motion, phase, speed_scale=1.):
+    if motion == "walk_omni":
+        return walk_omni(phase, speed_scale, 0.)
     if motion == "walk":
         return walk(phase, speed_scale)
     times, poses = KEYS[motion]
@@ -124,3 +126,89 @@ def skill_pose(skill, step, timing, dt=.02):
 
 def imitation(q, target):
     return j.exp(-j.sum(j.square(q[..., 7:30] - target), axis=-1) / .85)
+
+
+def walk_omni(phase, cmd_vx, cmd_vy):
+    phase, x, y = j.broadcast_arrays(j.asarray(phase), j.asarray(cmd_vx)/1.6, j.asarray(cmd_vy)/1.8)
+    speed = j.minimum(1.3, j.hypot(x, y))
+    x, y = j.clip(x, -1.3, 1.3), j.clip(y, -1., 1.)
+    s, c = j.sin(2*j.pi*phase), j.cos(2*j.pi*phase)
+    angles = [-.07*x*c, .045*speed, -.04*s*speed]
+    for side in (1, -1):
+        angles.extend([-.06*side*speed, side*.10*speed + .07*y*c,
+                       -.29*side*c*(x+.45*j.abs(y)), (.32-.09*side*c)*speed])
+    for side in (1, -1):
+        lift = j.maximum(side*s, 0.)**2
+        knee = speed*(.16+.49*lift)
+        hip = .23*side*c*x - .52*knee
+        roll = side*(.045*speed-.17*y*c) - .028*s*speed
+        angles.extend([.04*y, roll, hip, knee, -.78*(hip+knee), -.72*roll])
+    return j.clip(j.stack(angles, -1), LIMITS[:, 0], LIMITS[:, 1])
+
+
+load = pose(-68,105,30,39,12)
+wall = pose(-4,8,3,-165,10,-3)
+land = pose(-46,76,21,-44,17)
+cock = pose(-8,16,-9,-138,12,7,0,-23,[0,-34,-154,107])
+strike = pose(-8,14,6,-54,24,8,0,9,[0,-3,-158,9])
+finish = pose(-18,33,19,-21,27,7,0,26,[16,-9,-56,10])
+stride = pose(-26,42,9,-55,20)
+stride[17:] = [0,-4,12,20,-30,4]
+lunge = pose(-86,115,40,-112,6)
+lunge[17:] = [0,-18,21,17,-28,4]
+reach = pose(-81,106,44,-85,18,6,0,-12,[0,-8,-106,2])
+reach[17:] = [0,-14,23,10,-22,3]
+KEYS.update({
+    "toss": ([0,.33,.52,.67,.8,1], [ready, pose(-33,54,8,-85,72,0,-20),
+        pose(-36,60,7,-85,83,0,-20), pose(-7,13,1,-144,13,5,-15),
+        pose(-12,20,4,-123,22), ready]),
+    "spike": ([0,.15,.30,.43,.54,.63,.73,.86,1],
+              [ready,stride,load,launch_pose(),cock,strike,finish,land,ready]),
+    "jump_serve": ([0,.12,.22,.31,.43,.54,.63,.74,.87,1],
+        [ready,pose(-12,21,2,-131,6,5,0,-8,[0,-15,18,40]),stride,load,
+         launch_pose(),cock,strike,finish,land,ready]),
+    "tip_feint": ([0,.30,.43,.54,.64,.73,.86,1], [ready,load,launch_pose(),cock,
+        pose(-6,14,0,-77,21,6,0,3,[0,-4,-159,9]),
+        pose(-9,16,5,-67,24,6,0,5,[0,-3,-142,8]),land,ready]),
+    "block": ([0,.29,.43,.69,.86,1], [ready,pose(-64,99,22,-65,52),
+        wall,wall,land,ready]),
+    "dig": ([0,.32,.56,.69,.81,1], [ready,low,lunge,reach,
+        pose(-76,103,36,-136,4),low]),
+    "get_up": ([0,.16,.32,.50,.68,.86,1], [pose(0,8,0,23,104,22),
+        pose(-5,12,-16,-23,77,14),pose(-37,53,-19,-87,9,11),
+        pose(-100,132,14,-81,10),pose(-99,134,37,-57,15),land,pose(-3,6,1,-4,9)]),
+    "celebrate": ([0,.25,.4,.54,.68,.82,1], [ready,wall,pose(-15,28,0,-131,46),
+        wall,pose(-15,28,0,-131,46),wall,ready]),
+    "disappoint": ([0,.4,.8,1], [ready,pose(-43,66,40,-36,13),pose(-47,71,44,-38,12),ready]),
+    "ball_bounce": ([0,.19,.52,.82,1], [ready,pose(-15,27,10,-19,15,right=[0,-6,-28,7]),
+        pose(-22,36,18,-16,16,right=[0,-6,-21,5]),
+        pose(-15,27,8,-20,17,right=[0,-6,-43,35]),ready])
+})
+
+
+def toss(phase): return reference("toss", phase)
+def spike(phase): return reference("spike", phase)
+def block(phase): return reference("block", phase)
+def dig(phase): return reference("dig", phase)
+def get_up(phase): return reference("get_up", phase)
+def jump_serve(phase): return reference("jump_serve", phase)
+def tip_feint(phase): return reference("tip_feint", phase)
+def celebrate(phase): return reference("celebrate", phase)
+def disappoint(phase): return reference("disappoint", phase)
+def ball_bounce(phase): return reference("ball_bounce", phase)
+
+
+def approach(step, delta, remaining, motion):
+    dist = j.linalg.norm(delta)
+    u = j.clip((.70-dist)/.31, 0., 1.)
+    cmd = j.clip(delta/j.maximum(.16, remaining-.22), -2.5, 2.5)
+    gait = walk_omni(step*.033, *cmd)
+    return gait + u*u*(3-2*u)*(motion-gait)
+
+
+def receive_ref(step, timing, q, v, rot, contacted=False):
+    remaining = j.maximum(timing-step*.02, 0.)
+    point = q[30:32] + remaining*v[29:31]
+    motion = skill_pose("receive", step, timing)
+    return j.where(contacted, motion, approach(step, rot[:2,:2].T @ (point-q[:2]), remaining, motion))
+

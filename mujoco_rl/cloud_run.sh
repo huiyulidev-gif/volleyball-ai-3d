@@ -28,4 +28,4 @@ export XLA_PYTHON_CLIENT_MEM_FRACTION=0.85
 export XLA_PYTHON_CLIENT_PREALLOCATE=false
 
 cd "${REPO_ROOT}"
-"${HOME}/mjx/bin/python" mujoco_rl/run_amp_long_train.py --num-envs "${1:-2048}"
+"${HOME}/mjx/bin/python" mujoco_rl/run_all_skills_cloud.py --num-envs "${1:-4096}" "${@:2}"

@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import jax
+from motions.motion_lib import walk_omni
 
 import jax.numpy as jp
 import mujoco
@@ -42,6 +43,7 @@ class LocomotionTask:
         self.home = mujoco.MjData(self.model)
         mujoco.mj_resetDataKeyframe(self.model, self.home, 0)
         mujoco.mj_forward(self.model, self.home)
+        self.action_scale = jp.array([.15]*11 + [.35]*12)
         self.rest = jp.asarray(self.home.qpos[7:])
         ids = self.model.actuator_trnid[:, 0]
         if not np.array_equal(self.model.jnt_qposadr[ids], np.arange(7, 30)):
@@ -101,7 +103,8 @@ class LocomotionTask:
         return .80 * jp.clip(action, -1., 1.) + .20 * previous
 
     def controls(self, action, info):
-        return jp.clip(self.rest + .65 * action, self.ranges[:, 0], self.ranges[:, 1])
+        ref = walk_omni(info["step"]*.033, *info["command"][:2])
+        return jp.clip(ref + self.action_scale * jp.clip(action,-1.,1.), self.ranges[:, 0], self.ranges[:, 1])
 
     def sole_height(self, state):
         _, _, positions, axes, _, _ = state

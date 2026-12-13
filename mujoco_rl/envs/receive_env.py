@@ -1,7 +1,7 @@
 """Stage 2A: physical forearm volleyball receive toward setter target zone."""
 from pathlib import Path
 from envs.ball_contact import StrikeSurface, RECEIVE_T
-from motions.motion_lib import RESIDUAL_SCALE, imitation, skill_pose
+from motions.motion_lib import RESIDUAL_SCALE, imitation, receive_ref
 
 import jax
 import jax.numpy as jp
@@ -150,7 +150,8 @@ class ReceiveEnv(mjx_env.MjxEnv):
     def step(self, state, action):
         info = state.info
         action = 0.80 * jp.clip(action, -1.0, 1.0) + 0.20 * info["previous"]
-        q_ref = skill_pose("receive", info["step"], info["timing"], DT)
+        q_ref = receive_ref(info["step"], info["timing"], state.data.qpos, state.data.qvel,
+                            state.data.xmat.reshape((-1,3,3))[self.pelvis], info["contacted"]>.5)
         target = jp.clip(q_ref + RESIDUAL_SCALE * action, self.ranges[:, 0], self.ranges[:, 1])
 
         def substep(frame, _):

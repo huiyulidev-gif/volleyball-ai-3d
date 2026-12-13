@@ -10,7 +10,7 @@ os.environ.pop("LD_LIBRARY_PATH", None)
 os.environ["JAX_PLATFORMS"] = "cpu"
 
 from envs.ball_contact import StrikeSurface, RECEIVE_X, RECEIVE_Y, RECEIVE_T
-from motions.motion_lib import RESIDUAL_SCALE, skill_pose
+from motions.motion_lib import RESIDUAL_SCALE, receive_ref
 import jax
 import jax.numpy as jp
 from foot_packet import foot_packet, StreamMetrics
@@ -40,6 +40,7 @@ def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, 
     upward = []
     errors, arrivals = [], []
     contacts, valids, survivals = [], [], []
+    ref = jax.jit(receive_ref)
     rng = np.random.default_rng(seed)
 
     for ep in range(episodes):
@@ -75,7 +76,6 @@ def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, 
         grounded = False
         contacted, max_z, best_dist, survived = False, 0.0, 10.0, True
 
-        poses = np.asarray(skill_pose("receive", jp.arange(EPISODE_LENGTH), t_flight, DT))
         for step in range(EPISODE_LENGTH):
             rot = data.xmat[pelvis_id].reshape(3, 3)
             ball_pos = data.qpos[30:33]
@@ -89,7 +89,7 @@ def evaluate_cpu(checkpoint: Path, episodes: int = 20, stream: bool = False, *, 
             act, _ = actor(jp.asarray(obs), jax.random.key(ep * 1000 + step))
             act_np = 0.80 * np.clip(np.asarray(act), -1.0, 1.0) + 0.20 * prev
             prev = act_np
-            data.ctrl[:] = np.clip(poses[step] + RESIDUAL_SCALE * act_np, mj.jnt_range[mj.actuator_trnid[:, 0], 0], mj.jnt_range[mj.actuator_trnid[:, 0], 1])
+            data.ctrl[:] = np.clip(np.asarray(ref(step, t_flight, data.qpos, data.qvel, rot, contacted)) + RESIDUAL_SCALE * act_np, mj.jnt_range[mj.actuator_trnid[:, 0], 0], mj.jnt_range[mj.actuator_trnid[:, 0], 1])
             for _ in range(SUBSTEPS):
                 mujoco.mj_step(mj, data)
                 grounded |= bool(data.qpos[32] <= .105)

@@ -22,7 +22,7 @@ import os, signal, time
 from pathlib import Path
 root = Path.cwd().resolve()
 scripts = {(root / "mujoco_rl" / ("eval_" + name + ".py")).resolve()
-           for name in ("locomotion", "jump", "receive", "serve")}
+           for name in ("locomotion", "jump", "receive", "serve", 'toss', 'spike', 'block', 'dig', 'getup', 'jump_serve', 'tip')}
 def matches(proc):
     try:
         if proc.stat().st_uid != os.getuid() or not (proc / "exe").resolve().name.startswith("python"):
@@ -167,10 +167,21 @@ class MjxDashboard:
             ("[👀 점프 보기]", lambda: self.launch_viewer("jump"), FG_CYAN),
             ("[👀 리시브 보기]", lambda: self.launch_viewer("receive"), FG_CYAN),
             ("[👀 서브 보기]", lambda: self.launch_viewer("serve"), FG_CYAN),
+            ("[👀 토스]", lambda: self.launch_viewer("toss"), FG_CYAN),
+            ("[👀 스파이크]", lambda: self.launch_viewer("spike"), FG_CYAN),
+            ("[👀 블로킹]", lambda: self.launch_viewer("block"), FG_CYAN),
+            ("[👀 디그]", lambda: self.launch_viewer("dig"), FG_CYAN),
+            ("[👀 기상]", lambda: self.launch_viewer("getup"), FG_CYAN),
+            ("[👀 점프서브]", lambda: self.launch_viewer("jump_serve"), FG_CYAN),
+            ("[👀 페인트]", lambda: self.launch_viewer("tip"), FG_CYAN),
             ("[👀 모션 QA 보기]", lambda: self.launch_viewer("motion_qa"), FG_YELLOW),
             ("[■ 뷰어 닫기]", self.close_viewer, FG_RED),
         ]
-        for frame, row_btns in ((btn_frame, buttons_row1), (btn_frame2, buttons_row2), (viewer_row, view_buttons)):
+        skill_row = tk.Frame(self.root, bg=BG, padx=10)
+        skill_row.pack(fill=tk.X, pady=(0, 8))
+        for frame, row_btns in ((btn_frame, buttons_row1), (btn_frame2, buttons_row2),
+                                (viewer_row, view_buttons[:4] + view_buttons[11:]),
+                                (skill_row, view_buttons[4:11])):
             for label, cmd, color in row_btns:
                 tk.Button(
                     frame, text=label, command=cmd,
