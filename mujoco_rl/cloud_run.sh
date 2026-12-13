@@ -28,4 +28,10 @@ export XLA_PYTHON_CLIENT_MEM_FRACTION=0.85
 export XLA_PYTHON_CLIENT_PREALLOCATE=false
 
 cd "${REPO_ROOT}"
-"${HOME}/mjx/bin/python" mujoco_rl/run_all_skills_cloud.py --num-envs "${1:-4096}" "${@:2}"
+# Round two defaults to 1a,2a,2c,2e,2f,2g,2h. Also accept --skills without a count.
+num_envs=4096
+if [[ ${1:-} =~ ^[0-9]+$ ]]; then
+  num_envs=$1
+  shift
+fi
+"${HOME}/mjx/bin/python" mujoco_rl/run_all_skills_cloud.py --num-envs "$num_envs" "$@"

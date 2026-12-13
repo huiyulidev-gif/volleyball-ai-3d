@@ -37,9 +37,10 @@ def _norm(x, axis=None):
 
 
 class ReceiveEnv(mjx_env.MjxEnv):
-    def __init__(self, contact_weight=8.0, target_weight=12.0, fall_penalty=50.0, offset=0, budget=60_000_000):
+    def __init__(self, contact_weight=8.0, target_weight=12.0, fall_penalty=50.0, offset=0, budget=60_000_000, mixed=True, *, impl="warp"):
+        self.mixed = mixed
         self.offset, self.budget = offset, budget
-        super().__init__(config_dict.ConfigDict({"ctrl_dt": DT, "sim_dt": .005, "impl": "warp"}))
+        super().__init__(config_dict.ConfigDict({"ctrl_dt": DT, "sim_dt": .005, "impl": impl}))
         self.contact_weight = float(contact_weight)
         self.target_weight = float(target_weight)
         self.fall_penalty = abs(float(fall_penalty))
@@ -59,8 +60,8 @@ class ReceiveEnv(mjx_env.MjxEnv):
         self.arm_sites = np.array([
             self._mj_model.site(n).id for n in ("l_elbow", "l_hand", "r_elbow", "r_hand")
         ])
-        self._mjx_model = mjx.put_model(self._mj_model, impl="warp")
-        self.template = mjx.put_data(self._mj_model, self.home, impl="warp", naconmax=NUM_ENVS * 44, njmax=128)
+        self._mjx_model = mjx.put_model(self._mj_model, impl=impl)
+        self.template = mjx.put_data(self._mj_model, self.home, impl=impl, naconmax=NUM_ENVS * 44, njmax=128)
 
     @property
     def mj_model(self):
@@ -96,6 +97,8 @@ class ReceiveEnv(mjx_env.MjxEnv):
         ))
 
     def radius(self, steps):
+        if self.mixed:
+            return jp.float32(1.)  # mixed draws are already at final scale
         return .8 + jp.clip((self.offset + steps) / self.budget, 0., 1.)
 
     def rescale_reset(self, qpos, qvel, xmat, info, done, steps):
@@ -110,9 +113,10 @@ class ReceiveEnv(mjx_env.MjxEnv):
         return q, v, ideal, obs
 
     def reset(self, rng):
-        k1, k2, k3 = jax.random.split(rng, 3)
+        k1, k2, k3, mix = jax.random.split(rng, 4)
         # Uniform area in the forward half disk at interception height.
-        r = jp.sqrt(jax.random.uniform(k1)) * self.radius(0)
+        radius = jp.where(jax.random.bernoulli(mix, .6), .8, 1.8) if self.mixed else self.radius(0)
+        r = jp.sqrt(jax.random.uniform(k1)) * radius
         angle = jax.random.uniform(k2, (), minval=-jp.pi/2, maxval=jp.pi/2)
         land_x, land_y = -5. + r * jp.cos(angle), r * jp.sin(angle)
         t_flight = jax.random.uniform(k3, (), minval=RECEIVE_T[0], maxval=RECEIVE_T[1])
@@ -175,7 +179,12 @@ class ReceiveEnv(mjx_env.MjxEnv):
         l_mid = 0.5 * (arm_pts[0] + arm_pts[1])
         r_mid = 0.5 * (arm_pts[2] + arm_pts[3])
         mid = (l_mid + r_mid) * .5
-        arm_dist = _norm(mid - ball_pos)
+        # Nearest point on either forearm, including off-centre catches.
+        elbows = arm_pts[::2]
+        segments = arm_pts[1::2] - elbows
+        u = jp.clip(jp.sum((ball_pos-elbows)*segments, axis=1) /
+                    (jp.sum(segments**2, axis=1)+1e-8), 0., 1.)
+        arm_dist = _norm(elbows + u[:,None]*segments - ball_pos, axis=1).min()
         new_contact_event = touch_now * (1.0 - info["contacted"])
         contacted = jp.maximum(info["contacted"], touch_now)
 
@@ -197,9 +206,12 @@ class ReceiveEnv(mjx_env.MjxEnv):
         remaining = jp.maximum(info["timing"] - ((info["step"] + 1) * DT), 0.)
         intercept = ball_pos[:2] + remaining * ball_vel[:2]
         near = jp.exp(-arm_dist / .5)
-        align = jp.exp(-_norm(mid[:2] - intercept) / .32)
+        gap = _norm(mid[:2] - intercept)
+        align = jp.exp(-gap / .65)
+        # Reward closing horizontal distance even beyond the narrow contact zone.
+        progress = _norm(state.data.qpos[:2]-intercept) - _norm(q[:2]-intercept)
         approach_rew = (1. - info["contacted"]) * (((info["step"] + 1) * DT) < info["timing"] + .1) * (
-            8. * near + .85 * align)
+            18. * near + 4. * align + 25. * progress)
         max_ball_z = jp.where(live, jp.maximum(info["max_ball_z"], ball_pos[2]), info["max_ball_z"])
         target_dist = _norm(ball_pos - SETTER_TARGET)
         best_target_dist = jp.where(live & (ball_vel[2] < 0.), jp.minimum(info["best_target_dist"], target_dist), info["best_target_dist"])
@@ -223,7 +235,7 @@ class ReceiveEnv(mjx_env.MjxEnv):
         reward = (
             .09 * imitation(q, q_ref)
             + .05
-            + approach_rew
+            + approach_rew + self.contact_weight * 5. * new_contact_event
             + platform + exit_fit + arrival
             + 8. * quick
             - 6. * jp.sum(supported & (held > 6))

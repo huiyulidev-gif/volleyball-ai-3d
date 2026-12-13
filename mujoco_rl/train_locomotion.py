@@ -224,7 +224,7 @@ def main():
     parser.add_argument("--steps", type=int, default=45_000_000)
     parser.add_argument("--num-envs", type=int, default=512)
     parser.add_argument("--alive-weight", type=float, default=1.75)
-    parser.add_argument("--fall-penalty", type=float, default=50.0)
+    parser.add_argument("--fall-penalty", type=float, default=30.0)
     parser.add_argument("--ankle-scale", type=float, default=1.0)
     parser.add_argument("--tracking-scale", type=float, default=1.0)
     parser.add_argument("--init-checkpoint", type=Path, default=ROOT / "checkpoints" / "stage1a_v2.pkl")

@@ -104,6 +104,16 @@ class ResidualEnv(mjx_env.MjxEnv):
                     contact=j.array(False), crossed=j.array(False), success=j.array(False),
                     speed=j.float32(0), stable=j.int32(0), airborne=j.array(False),
                     last_touch=j.full(2,-100,dtype=j.int32))
+        if self.skill=="getup":
+            info.update(height=j.float32(0),upright=j.float32(0),raised=j.array(False))
+        elif self.skill=="dig":
+            info.update(point=point,distance=j.linalg.norm(point[:2]-q[:2]),
+                        peak=j.float32(0),lifted=j.array(False))
+        elif self.skill=="block":
+            speed = j.linalg.norm(v[29:32])
+            info.update(point=point,previous_speed=speed,incoming=speed,impact_tick=j.int32(-100))
+        elif self.skill=="toss":
+            info.update(peak=j.float32(0),apex=j.array(False))
         return q,v,info
 
     def observe(self,q,v,rot,info):
@@ -164,7 +174,7 @@ class ResidualEnv(mjx_env.MjxEnv):
             steady = (q[2]>=.9)&(up>.93)&(mat[self.pelvis,2,2]>.92)&(j.linalg.norm(v[:6])<.75)
             count = j.where(steady,info["stable"]+1,0)
             success = (count>=10)&(tick<=125)
-            reward += q[2]+.6*up+steady*2.+success*100.
+            reward += self.recovery(q,up,info,new) + .2*steady + success*100.
             done = success|(tick>=125)
             new.update(stable=count,success=success)
         else:
@@ -186,39 +196,44 @@ class ResidualEnv(mjx_env.MjxEnv):
                 gap = dist.min()
                 if self.skill=="block":
                     touch &= airborne
-                    reward += .5*j.clip(hands[:,2].min()-1.8,0.,1.)
+                    window = j.exp(-((tick*DT-info["timing"])/.17)**2)
+                    reward += window*.5*j.clip(hands[:,2].min()-1.8,0.,1.)
             first = touch & ~info["contact"]
             contact = info["contact"] | touch
             # Read the post-impact velocity at the final contact substep.
             last_hit = 3-j.argmax(hits.any(1)[::-1])
             speed = j.where(touch,j.linalg.norm(vel[last_hit]),info["speed"])
-            if self.skill in ATTACK or self.skill=="block":
+            if self.skill in ("spike","tip"):
                 reward += j.exp(-((tick*DT-info["timing"])/.2)**2)*j.clip(q[2]-.85,0.,.8)*3.
-            reward += (~info["contact"])*j.exp(-2*gap)*4 + first*30.
-            reward += .25*up if self.skill!="dig" else 0.
+            if self.skill not in ("jump_serve","dig"):
+                reward += (~info["contact"])*j.exp(-2*gap)*4 + first*30.
+                if self.skill!="block":
+                    reward += .25*up
             prev_x = j.concatenate((pos[:1,0]-vel[:1,0]*.005,pos[:-1,0]))
             crossed = info["crossed"] | (contact & j.any((prev_x<0)&(pos[:,0]>=0)&((pos[:,2]>=2.535)&(j.abs(pos[:,1])<=4.75))))
             ball = q[30:33]
             if self.skill=="toss":
-                error = j.linalg.norm(ball-info["goal"])
-                success = contact & (error<.55) & (v[31]<0)
-                reward += contact*(6*j.exp(-error)+j.clip(v[31],0.,6.)*.16)
+                # Penalize even a one-handed overpass. The feed starts on our side.
+                crossed = info["crossed"] | j.any(pos[:,0]>=0.)
+                bonus,success = self.set_reward(ball,v[29:32],contact,crossed,info,new)
+                reward += bonus
             elif self.skill=="dig":
-                success = contact & (ball[2]>=2.)
-                reward += contact*(ball[2]+.25*j.clip(v[31],0.,6.))
+                bonus,success = self.dig_reward(q,ball,v[29:32],contact,first,gap,info,new)
+                reward += bonus
             elif self.skill=="block":
-                success = contact & (v[29]>0.) & (ball[0]>.105)
-                reward += contact*j.clip(v[29],-1.,6.)
+                bonus,success = self.block_reward(q,v[29:32],contact,first,info,new)
+                reward += bonus
+            elif self.skill=="jump_serve":
+                x,y,_ = pos[j.argmax(ground)]
+                landed = crossed & ground.any() & (x>=0.) & (x<=9.) & (j.abs(y)<=4.5)
+                success = landed & (speed>=13.) & (speed<=18.)
+                reward += self.serve_reward(gap,first,crossed,landed,info)
             else:
                 tip = self.skill=="tip"
                 lo,hi,width = (.5,3.,3.8) if tip else (1.,8.5,4.3)
                 x,y,_ = pos[j.argmax(ground)]
-                if self.skill=="jump_serve":
-                    lo,hi,width = 0.,9.,4.5
                 valid = (x>=lo)&(x<=hi)&(j.abs(y)<=width)
-                if self.skill=="jump_serve":
-                    valid &= (speed>=13)&(speed<=18)
-                elif tip:
+                if tip:
                     valid &= speed<9.
                 success = crossed & ground.any() & valid
                 flight = (v[31]+j.sqrt(j.maximum(0.,v[31]**2+19.62*(ball[2]-.105))))/9.81
@@ -226,7 +241,8 @@ class ResidualEnv(mjx_env.MjxEnv):
                 desired = 4. if tip else 15.5
                 reward += contact*(2*j.exp(-miss/3)+j.exp(-((speed-desired)/4)**2))
                 reward += (crossed & ~info["crossed"])*35.
-            reward += success*120.
+            if self.skill not in ("jump_serve","block"):
+                reward += success*120.
             done = success|ground.any()
             new.update(contact=contact,success=success,crossed=crossed,speed=speed,
                        last_touch=last,airborne=airborne)

@@ -130,19 +130,25 @@ def imitation(q, target):
 
 def walk_omni(phase, cmd_vx, cmd_vy):
     phase, x, y = j.broadcast_arrays(j.asarray(phase), j.asarray(cmd_vx)/1.6, j.asarray(cmd_vy)/1.8)
-    speed = j.minimum(1.3, j.hypot(x, y))
-    x, y = j.clip(x, -1.3, 1.3), j.clip(y, -1., 1.)
+    # Match walk's cadence and heel-to-toe timing. Keep the stance knee
+    # nearly straight so the floating pelvis stays near its .98 m home height.
+    speed = j.minimum(1., j.hypot(x, y))
+    x, y = j.clip(x, -1., 1.), j.clip(y, -1., 1.)
     s, c = j.sin(2*j.pi*phase), j.cos(2*j.pi*phase)
-    angles = [-.07*x*c, .045*speed, -.04*s*speed]
+    angles = [-.055*x*c, .025*speed, -.018*s*speed]
+    swing = j.where(x < 0., -1., 1.) * j.hypot(x, .45*y)
     for side in (1, -1):
-        angles.extend([-.06*side*speed, side*.10*speed + .07*y*c,
-                       -.29*side*c*(x+.45*j.abs(y)), (.32-.09*side*c)*speed])
+        angles.extend([0.*x, side*.055*speed + .04*y*c,
+                       -.24*side*c*swing, (.27-.08*side*c)*speed])
     for side in (1, -1):
         lift = j.maximum(side*s, 0.)**2
-        knee = speed*(.16+.49*lift)
-        hip = .23*side*c*x - .52*knee
-        roll = side*(.045*speed-.17*y*c) - .028*s*speed
-        angles.extend([.04*y, roll, hip, knee, -.78*(hip+knee), -.72*roll])
+        stance = j.maximum(-side*s, 0.)**2
+        stride = side*c
+        knee = speed*(.09+.065*stance)+lift*(.36*speed+.12*j.abs(x))*(1.+.65*stride)
+        hip = .16*stride*x - .49*knee
+        roll = (-.022*s-side*.015)*speed - .095*stride*y
+        ankle = -.59*(hip+knee)-.055*j.maximum(-stride,0.)**4*j.abs(x)-.026*lift*speed
+        angles.extend([0.*x,roll,hip,knee,ankle,.015*s*speed+.075*stride*y])
     return j.clip(j.stack(angles, -1), LIMITS[:, 0], LIMITS[:, 1])
 
 

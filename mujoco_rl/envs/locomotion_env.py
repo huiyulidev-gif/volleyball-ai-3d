@@ -33,7 +33,7 @@ def norm(x, axis=None):
 
 
 class LocomotionTask:
-    def __init__(self, command_curriculum=False, alive_weight=1.75, fall_penalty=50.0, ankle_scale=1., tracking_scale=1.0):
+    def __init__(self, command_curriculum=False, alive_weight=1.75, fall_penalty=30.0, ankle_scale=1., tracking_scale=1.0):
         self.command_curriculum = command_curriculum
         self.alive_weight = float(alive_weight)
         self.fall_penalty = abs(float(fall_penalty))
@@ -43,7 +43,7 @@ class LocomotionTask:
         self.home = mujoco.MjData(self.model)
         mujoco.mj_resetDataKeyframe(self.model, self.home, 0)
         mujoco.mj_forward(self.model, self.home)
-        self.action_scale = jp.array([.15]*11 + [.35]*12)
+        self.action_scale = jp.array([.15]*11 + [.45]*12)
         self.rest = jp.asarray(self.home.qpos[7:])
         ids = self.model.actuator_trnid[:, 0]
         if not np.array_equal(self.model.jnt_qposadr[ids], np.arange(7, 30)):
@@ -180,8 +180,8 @@ class LocomotionTask:
 
 
 class LocomotionEnv(mjx_env.MjxEnv):
-    def __init__(self, training_shaping=False, command_curriculum=False, alive_weight=1.75, fall_penalty=50.0, ankle_scale=1., tracking_scale=1.0):
-        super().__init__(config_dict.ConfigDict({"ctrl_dt": DT, "sim_dt": .005, "impl": "warp"}))
+    def __init__(self, training_shaping=False, command_curriculum=False, alive_weight=1.75, fall_penalty=30.0, ankle_scale=1., tracking_scale=1.0, *, impl="warp"):
+        super().__init__(config_dict.ConfigDict({"ctrl_dt": DT, "sim_dt": .005, "impl": impl}))
         self.task = LocomotionTask(
             command_curriculum=command_curriculum,
             alive_weight=alive_weight,
@@ -191,8 +191,8 @@ class LocomotionEnv(mjx_env.MjxEnv):
         )
         self.training_shaping = training_shaping
         self._mj_model = self.task.model
-        self._mjx_model = mjx.put_model(self._mj_model, impl="warp")
-        self.template = mjx.put_data(self._mj_model, self.task.home, impl="warp", naconmax=NUM_ENVS * 36, njmax=128)
+        self._mjx_model = mjx.put_model(self._mj_model, impl=impl)
+        self.template = mjx.put_data(self._mj_model, self.task.home, impl=impl, naconmax=NUM_ENVS * 36, njmax=128)
 
     @property
     def mj_model(self):
@@ -248,7 +248,7 @@ class LocomotionEnv(mjx_env.MjxEnv):
             pace = jp.sum(planar[:2] * command[:2]) / jp.maximum(norm(command[:2]), .30)
             yaw_progress = angular[2] * jp.clip(command[2], -1., 1.)
             directed = .65 * jp.clip(pace, -1.5, 1.5) + .30 * jp.clip(yaw_progress, -1.5, 1.5)
-            reward = reward + broad_tracking + directed - 25.0 * done
+            reward = reward + broad_tracking + directed
         obs = jp.nan_to_num(task.observation(after, info))
         return state.replace(data=data, obs=obs, reward=reward, done=done,
                              metrics=dict(state.metrics, **metrics),

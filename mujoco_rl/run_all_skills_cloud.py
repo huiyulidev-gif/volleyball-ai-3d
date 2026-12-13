@@ -25,35 +25,6 @@ def environment(skill, **kwargs):
     return getattr(mod,cls+"Env")(**kwargs)
 
 
-class Curriculum:
-    """Count completed transitions outside vmap and expand only fresh resets."""
-    def __init__(self,env,**kwargs):
-        from mujoco_playground import wrapper
-        self.base = env
-        self.wrapped = wrapper.wrap_for_brax_training(env,full_reset=True,**kwargs)
-
-    def __getattr__(self,key):
-        return getattr(self.wrapped,key)
-
-    def reset(self,rng):
-        import jax.numpy as j
-        state = self.wrapped.reset(rng)
-        state.info["transitions"] = j.int32(0)
-        return state
-
-    def step(self,state,action):
-        import jax
-        import jax.numpy as j
-        info = dict(state.info)
-        count = info.pop("transitions")+action.shape[0]
-        nxt = self.wrapped.step(state.replace(info=info),action)
-        q,v,ideal,obs = jax.vmap(self.base.rescale_reset,in_axes=(0,0,0,0,0,None))(
-            nxt.data.qpos,nxt.data.qvel,nxt.data.xmat,
-            {k:nxt.info[k] for k in ("previous","ideal")},nxt.done>0,count)
-        nxt.info.update(transitions=count,ideal=ideal)
-        return nxt.replace(data=nxt.data.replace(qpos=q,qvel=v),obs=j.where(nxt.done[:,None]>0,obs,nxt.obs))
-
-
 def train(skill,total,n,candidate,live):
     from functools import partial
     import jax
@@ -69,8 +40,7 @@ def train(skill,total,n,candidate,live):
         mod.NUM_ENVS = n
         if skill=="receive":
             env = environment(skill,budget=total)
-            evaluation = environment(skill,budget=total,offset=total)
-            wrap = Curriculum
+            evaluation = environment(skill,budget=total,offset=total,mixed=False)
         else:
             env = environment(skill)
             evaluation = environment(skill)
@@ -121,8 +91,11 @@ def main():
     parser.add_argument("--skills")
     parser.add_argument("--worker",choices=("train","evaluate"))
     args = parser.parse_args()
-    selected = ([k.strip().lower() for k in args.skills.split(",")] if args.skills else
-                [k for k in STAGES if args.include_1b_2b or k not in ("1b","2b")])
+    selected = [k for k in STAGES if k not in ("2d","2i") and
+                (args.include_1b_2b or k not in ("1b","2b"))]
+    if args.skills is not None:
+        selected = (list(STAGES) if args.skills.strip().lower()=="all" else
+                    [k.strip().lower() for k in args.skills.split(",")])
     if any(k not in STAGES for k in selected) or (args.worker and len(selected)!=1):
         parser.error("Choose comma-separated stages from "+",".join(STAGES))
     report = ROOT/"ALL_SKILLS_REPORT.md"
